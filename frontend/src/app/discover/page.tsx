@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import EmptyState from "@/app/components/EmptyState";
+import LoadError from "@/app/components/LoadError";
 import { useQuickAdd } from "@/app/components/QuickAddProvider";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { apiFetch } from "@/lib/api";
@@ -14,15 +15,18 @@ export default function DiscoverPage() {
   const quickAdd = useQuickAdd();
   const [items, setItems] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (authLoading) return;
+    setFailed(false);
+    setLoading(true);
     apiFetch<Recommendation[]>("/api/recommendations?limit=12")
       .then(setItems)
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load recommendations"))
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, [authLoading]);
+  }, [authLoading, attempt]);
 
   if (authLoading) return null;
 
@@ -34,8 +38,9 @@ export default function DiscoverPage() {
         <p className="mt-4 max-w-2xl text-sm leading-6 text-paper/65">These picks come from friends’ public ratings. Titles already in your library are left out.</p>
       </section>
 
-      {error ? <div className="rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger">{error}</div> : null}
-      {loading ? <p className="text-sm text-text-tertiary">Loading suggestions…</p> : items.length === 0 ? (
+      {loading ? <p className="text-sm text-text-tertiary">Loading suggestions…</p> : failed ? (
+        <LoadError message="We couldn’t load your suggestions." onRetry={() => setAttempt((n) => n + 1)} />
+      ) : items.length === 0 ? (
         <EmptyState icon="✦" title="Nothing to suggest yet" description="Add a friend who has shared ratings, then check back here." />
       ) : (
         <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

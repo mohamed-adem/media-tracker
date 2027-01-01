@@ -7,6 +7,7 @@ import { loadAccessToken } from "@/lib/auth";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { FriendCardSkeleton } from "@/app/components/LoadingSkeleton";
 import EmptyState from "@/app/components/EmptyState";
+import LoadError from "@/app/components/LoadError";
 import type { FriendView, IncomingRequest, UserResult } from "@/types";
 
 export default function FriendsPage() {
@@ -19,26 +20,37 @@ export default function FriendsPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
 
   async function refreshAll() {
     const token = loadAccessToken();
     if (!token) return;
     setErr(null);
     try {
-      const myFriends = await apiFetch<FriendView[]>("/api/friends", { token });
+      const [myFriends, reqs] = await Promise.all([
+        apiFetch<FriendView[]>("/api/friends", { token }),
+        apiFetch<IncomingRequest[]>("/api/friends/requests", { token }),
+      ]);
       setFriends(myFriends);
-      const reqs = await apiFetch<IncomingRequest[]>("/api/friends/requests", { token });
       setIncoming(reqs);
-    } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : "Failed to load friends data");
+      setLoaded(true);
+    } catch {
+      // Before the first load succeeds, the friends section shows its own error and retry.
+      if (loaded) setErr("We couldn’t refresh your friends.");
     } finally {
       setDataLoading(false);
     }
   }
 
+  function retryLoad() {
+    setDataLoading(true);
+    void refreshAll();
+  }
+
   useEffect(() => {
     if (authLoading) return;
     refreshAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once when the session is known
   }, [authLoading]);
 
   async function searchUsers(e: React.FormEvent) {
@@ -139,7 +151,7 @@ export default function FriendsPage() {
         <form onSubmit={searchUsers} className="flex gap-2">
           <input
             className="input flex-1 !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/40"
-            placeholder="Search by name or email..."
+            placeholder="Search by name or full email..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -162,7 +174,6 @@ export default function FriendsPage() {
                   </div>
                   <div>
                     <Link href={`/profile/${u.id}`} className="font-medium text-paper hover:text-[#f58b76]">{u.displayName}</Link>
-                    <div className="text-xs text-paper/45">{u.email}</div>
                   </div>
                 </div>
                 <button className="btn-outline !border-white/20 !bg-white/10 !text-paper text-xs" onClick={() => sendRequest(u.id)} disabled={busy}>
@@ -241,13 +252,15 @@ export default function FriendsPage() {
             <p className="eyebrow">Connected</p>
             <h2 className="mt-1 font-serif text-2xl">Your people</h2>
           </div>
-          <span className="text-sm text-text-tertiary">{accepted.length}</span>
+          <span className="text-sm text-text-tertiary">{loaded ? accepted.length : null}</span>
         </div>
         {dataLoading ? (
           <div className="space-y-3">
             <FriendCardSkeleton />
             <FriendCardSkeleton />
           </div>
+        ) : !loaded ? (
+          <LoadError message="We couldn’t load your friends." onRetry={retryLoad} />
         ) : accepted.length === 0 ? (
           <EmptyState
             icon="👋"

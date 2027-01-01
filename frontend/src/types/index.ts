@@ -71,7 +71,6 @@ export type IncomingRequest = {
 export type UserResult = {
   id: string;
   displayName: string;
-  email: string;
 };
 
 export type PublicProfileEntry = {

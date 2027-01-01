@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import EmptyState from "@/app/components/EmptyState";
+import LoadError from "@/app/components/LoadError";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { apiFetch } from "@/lib/api";
 import type { NotificationItem, NotificationSummary } from "@/types";
@@ -10,15 +11,18 @@ import type { NotificationItem, NotificationSummary } from "@/types";
 export default function NotificationsPage() {
   const { loading: authLoading } = useRequireAuth();
   const [summary, setSummary] = useState<NotificationSummary | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
+    setLoadFailed(false);
     apiFetch<NotificationSummary>("/api/notifications")
       .then(setSummary)
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load notifications"));
-  }, [authLoading]);
+      .catch(() => setLoadFailed(true));
+  }, [authLoading, attempt]);
 
   async function markRead(item: NotificationItem) {
     if (item.readAt) return;
@@ -62,7 +66,9 @@ export default function NotificationsPage() {
         {summary && summary.unreadCount > 0 ? <button className="btn-outline" onClick={markAllRead} disabled={markingAll}>{markingAll ? "Saving…" : "Mark all read"}</button> : null}
       </div>
       {error ? <div className="rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger">{error}</div> : null}
-      {!summary ? <p className="text-sm text-text-tertiary">Loading notifications…</p> : summary.notifications.length === 0 ? (
+      {loadFailed ? (
+        <LoadError message="We couldn’t load your inbox." onRetry={() => setAttempt((n) => n + 1)} />
+      ) : !summary ? <p className="text-sm text-text-tertiary">Loading notifications…</p> : summary.notifications.length === 0 ? (
         <EmptyState icon="◌" title="Nothing new" description="Friend requests and social updates will appear here." />
       ) : (
         <div className="space-y-3">

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import EmptyState from "@/app/components/EmptyState";
+import LoadError from "@/app/components/LoadError";
 import MediaSearchBox from "@/app/components/MediaSearchBox";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { apiFetch } from "@/lib/api";
@@ -12,6 +13,8 @@ import type { MediaKind, MediaList, MediaListItem, SearchItem } from "@/types";
 export default function ListsPage() {
   const { loading: authLoading } = useRequireAuth();
   const [lists, setLists] = useState<MediaList[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "failed" | "ready">("loading");
+  const [attempt, setAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -26,22 +29,30 @@ export default function ListsPage() {
 
   useEffect(() => {
     if (authLoading) return;
+    setLoadState("loading");
     apiFetch<MediaList[]>("/api/lists")
       .then((data) => {
         setLists(data);
         setSelectedId(data[0]?.id ?? null);
+        setLoadState("ready");
       })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load lists"));
-  }, [authLoading]);
+      .catch(() => setLoadState("failed"));
+  }, [authLoading, attempt]);
 
   const selected = useMemo(() => lists.find((list) => list.id === selectedId) ?? null, [lists, selectedId]);
 
-  useEffect(() => {
+  function selectList(id: string | null) {
+    if (id === selectedId) return;
+    setSelectedId(id);
+    setEditing(false);
+  }
+
+  function startEditing() {
     if (!selected) return;
     setEditName(selected.name);
     setEditDescription(selected.description ?? "");
-    setEditing(false);
-  }, [selected]);
+    setEditing(true);
+  }
 
   function replaceList(updated: MediaList) {
     setLists((current) => current.map((list) => list.id === updated.id ? updated : list));
@@ -57,7 +68,7 @@ export default function ListsPage() {
         body: JSON.stringify({ name, description: description || null, privateList }),
       });
       setLists((current) => [created, ...current]);
-      setSelectedId(created.id);
+      selectList(created.id);
       setName("");
       setDescription("");
       setPrivateList(true);
@@ -180,7 +191,7 @@ export default function ListsPage() {
       await apiFetch<void>(`/api/lists/${selected.id}`, { method: "DELETE" });
       const remaining = lists.filter((list) => list.id !== selected.id);
       setLists(remaining);
-      setSelectedId(remaining[0]?.id ?? null);
+      selectList(remaining[0]?.id ?? null);
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : "Could not delete this list");
     } finally {
@@ -203,16 +214,20 @@ export default function ListsPage() {
           <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Name<input className="input mt-1" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
           <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Description<textarea className="input mt-1 min-h-20" maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
           <label className="flex items-center gap-2 text-sm text-text-secondary"><input type="checkbox" checked={privateList} onChange={(event) => setPrivateList(event.target.checked)} /> Keep this list private</label>
-          <button className="btn !w-full" disabled={busy}>{busy ? "Creating…" : "Create list"}</button>
+          <button className="btn !w-full" disabled={busy || loadState !== "ready"}>{busy ? "Creating…" : "Create list"}</button>
         </form>
       </section>
 
       {error ? <div className="rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger" role="alert">{error}</div> : null}
-      {lists.length === 0 ? <EmptyState icon="☷" title="No lists yet" description="Create a list for titles you want to keep together." /> : (
+      {loadState === "failed" ? (
+        <LoadError message="We couldn’t load your lists." onRetry={() => setAttempt((n) => n + 1)} />
+      ) : loadState === "loading" ? (
+        <p role="status" className="text-sm text-text-tertiary">Loading lists…</p>
+      ) : lists.length === 0 ? <EmptyState icon="☷" title="No lists yet" description="Create a list for titles you want to keep together." /> : (
         <section className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <nav className="card space-y-2" aria-label="Your lists">
             {lists.map((list) => (
-              <button key={list.id} onClick={() => setSelectedId(list.id)} className={`w-full rounded-xl px-4 py-3 text-left transition ${selectedId === list.id ? "bg-ink text-paper" : "hover:bg-bg-hover"}`}>
+              <button key={list.id} onClick={() => selectList(list.id)} className={`w-full rounded-xl px-4 py-3 text-left transition ${selectedId === list.id ? "bg-ink text-paper" : "hover:bg-bg-hover"}`}>
                 <span className="block font-semibold">{list.name}</span>
                 <span className={`text-xs ${selectedId === list.id ? "text-paper/60" : "text-text-tertiary"}`}>{list.items.length} {list.items.length === 1 ? "item" : "items"} · {list.privateList ? "Private" : "Shared"}</span>
               </button>
@@ -229,7 +244,7 @@ export default function ListsPage() {
             ) : (
               <div className="rule-title">
                 <div><p className="eyebrow">{selected.privateList ? "Private list" : "Shared list"}</p><h2 className="mt-1 font-serif text-3xl">{selected.name}</h2>{selected.description ? <p className="mt-2 text-sm text-text-secondary">{selected.description}</p> : null}</div>
-                <div className="flex flex-wrap gap-2"><button className="btn-outline" onClick={() => setEditing(true)}>Edit</button><button className="btn-outline" onClick={togglePrivacy} disabled={busy}>Make {selected.privateList ? "shared" : "private"}</button><button className="btn-danger" onClick={deleteList} disabled={busy}>Delete</button></div>
+                <div className="flex flex-wrap gap-2"><button className="btn-outline" onClick={startEditing}>Edit</button><button className="btn-outline" onClick={togglePrivacy} disabled={busy}>Make {selected.privateList ? "shared" : "private"}</button><button className="btn-danger" onClick={deleteList} disabled={busy}>Delete</button></div>
               </div>
             )}
 

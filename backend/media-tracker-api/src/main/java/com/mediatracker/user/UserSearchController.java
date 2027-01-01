@@ -15,15 +15,17 @@ public class UserSearchController {
         this.users = users;
     }
 
-    public record UserSummary(UUID id, String displayName, String email) {}
+    public record UserSummary(UUID id, String displayName) {}
 
     @GetMapping("/search")
     public List<UserSummary> search(@RequestParam("q") String q) {
         if (q == null || q.isBlank()) return List.of();
 
-        return users.findTop20ByEmailContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(q, q)
+        // Emails match only in full and are never returned, so search cannot be used to harvest them.
+        String query = q.trim();
+        return users.findTop20ByEmailIgnoreCaseOrDisplayNameContainingIgnoreCase(query, query)
                 .stream()
-                .map(u -> new UserSummary(u.getId(), u.getDisplayName(), u.getEmail()))
+                .map(u -> new UserSummary(u.getId(), u.getDisplayName()))
                 .toList();
     }
 

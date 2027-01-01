@@ -9,8 +9,8 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
     Optional<User> findByEmailIgnoreCase(String email);
-    List<User> findTop20ByEmailContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(
-            String emailPart,
+    List<User> findTop20ByEmailIgnoreCaseOrDisplayNameContainingIgnoreCase(
+            String email,
             String displayNamePart
     );
 }

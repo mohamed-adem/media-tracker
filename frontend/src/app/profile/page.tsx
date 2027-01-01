@@ -7,6 +7,7 @@ import { apiFetch, patchJSON } from "@/lib/api";
 import { logout } from "@/lib/auth";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { ProfileHeaderSkeleton } from "@/app/components/LoadingSkeleton";
+import LoadError from "@/app/components/LoadError";
 import CollectionGrid from "@/app/components/CollectionGrid";
 import { StarsDisplay } from "@/app/components/StarRating";
 import type { LibraryEntry, Me } from "@/types";
@@ -21,13 +22,15 @@ export default function ProfilePage() {
   const [bio, setBio] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
     (async () => {
       try {
-        setErr(null);
+        setLoadFailed(false);
         setLoading(true);
         const [u, mine] = await Promise.all([
           apiFetch<Me>("/api/users/me"),
@@ -37,13 +40,13 @@ export default function ProfilePage() {
         setDisplayName(u.displayName);
         setBio(u.bio ?? "");
         setEntries(mine);
-      } catch (e: unknown) {
-        setErr(e instanceof Error ? e.message : "Failed to load profile");
+      } catch {
+        setLoadFailed(true);
       } finally {
         setLoading(false);
       }
     })();
-  }, [authLoading]);
+  }, [authLoading, attempt]);
 
   const stats = useMemo(() => {
     const counts = { MOVIE: 0, SHOW: 0, GAME: 0, BOOK: 0 };
@@ -106,91 +109,95 @@ export default function ProfilePage() {
       </div>
       {err && <div className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>}
 
-      {loading || !me ? (
+      {loadFailed ? (
+        <LoadError message="We couldn’t load your profile." onRetry={() => setAttempt((n) => n + 1)} />
+      ) : loading || !me ? (
         <ProfileHeaderSkeleton />
       ) : (
-        <form onSubmit={saveProfile} className="card-dark space-y-5">
-          <div className="flex flex-col items-start gap-5 sm:flex-row">
-            <div className="flex h-20 w-20 flex-none items-center justify-center rounded-full bg-accent text-3xl font-bold text-white">
-              {me.displayName.charAt(0).toUpperCase()}
+        <>
+          <form onSubmit={saveProfile} className="card-dark space-y-5">
+            <div className="flex flex-col items-start gap-5 sm:flex-row">
+              <div className="flex h-20 w-20 flex-none items-center justify-center rounded-full bg-accent text-3xl font-bold text-white">
+                {me.displayName.charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 space-y-2">
+                <input
+                  className="input"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  maxLength={100}
+                  required
+                />
+                <div className="text-sm text-paper/50">{me.email}</div>
+                <textarea
+                  className="input min-h-[88px] !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/40"
+                  placeholder="Add a short bio"
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  maxLength={500}
+                />
+              </div>
+              <button className="btn !bg-paper !text-ink !shadow-none hover:!bg-accent hover:!text-white" type="submit" disabled={saving || !displayName.trim()}>
+                {saving ? "Saving..." : "Save"}
+              </button>
             </div>
-            <div className="flex-1 space-y-2">
-              <input
-                className="input"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                maxLength={100}
-                required
-              />
-              <div className="text-sm text-paper/50">{me.email}</div>
-              <textarea
-                className="input min-h-[88px] !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/40"
-                placeholder="Add a short bio"
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                maxLength={500}
-              />
+          </form>
+
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <StatCard label="Total" value={stats.total.toString()} />
+            <StatCard label="Avg" value={stats.avg} />
+            <StatCard label="Movies" value={stats.movies.toString()} />
+            <StatCard label="Shows" value={stats.shows.toString()} />
+            <StatCard label="Games" value={stats.games.toString()} />
+            <StatCard label="Since" value={stats.since} />
+          </section>
+
+          <section className="space-y-5">
+            <div className="rule-title">
+              <div>
+                <p className="eyebrow">Written by you</p>
+                <h2 className="mt-1 font-serif text-3xl">Your reviews</h2>
+              </div>
+              <span className="text-xs text-text-tertiary">{reviewedEntries.length} rated</span>
             </div>
-            <button className="btn !bg-paper !text-ink !shadow-none hover:!bg-accent hover:!text-white" type="submit" disabled={saving || !displayName.trim()}>
-              {saving ? "Saving..." : "Save"}
-            </button>
-          </div>
-        </form>
+            {reviewedEntries.length === 0 ? (
+              <div className="card text-sm text-text-secondary">Your ratings and reviews will appear here after you finish a title.</div>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {reviewedEntries.map((entry) => (
+                  <article key={entry.id} className="card !p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <Link href={`/media/${entry.mediaId}`} className="font-serif text-xl text-text-primary hover:text-accent">{entry.title}</Link>
+                        <p className="mt-1 text-xs font-bold uppercase tracking-wider text-text-tertiary">{entry.kind}{entry.year ? ` · ${entry.year}` : ""}</p>
+                      </div>
+                      <StarsDisplay value={entry.rating!} />
+                    </div>
+                    <p className="mt-3 line-clamp-3 text-sm leading-6 text-text-secondary">{entry.reviewBody || "You rated this without writing a review."}</p>
+                    <Link href={`/media/${entry.mediaId}`} className="mt-3 inline-flex text-xs font-semibold text-accent hover:underline">View or edit review →</Link>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-5">
+            <div className="rule-title">
+              <div>
+                <p className="eyebrow">Collected</p>
+                <h2 className="mt-1 font-serif text-3xl">Your full library</h2>
+              </div>
+              <span className="text-xs text-text-tertiary">{entries.length} items</span>
+            </div>
+            <CollectionGrid
+              entries={entries}
+              loading={false}
+              onEntryUpdated={(updated) => setEntries((previous) => previous.map((entry) => entry.id === updated.id ? updated : entry))}
+              onEntryDeleted={(entryId) => setEntries((previous) => previous.filter((entry) => entry.id !== entryId))}
+            />
+          </section>
+        </>
       )}
-
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatCard label="Total" value={stats.total.toString()} />
-        <StatCard label="Avg" value={stats.avg} />
-        <StatCard label="Movies" value={stats.movies.toString()} />
-        <StatCard label="Shows" value={stats.shows.toString()} />
-        <StatCard label="Games" value={stats.games.toString()} />
-        <StatCard label="Since" value={stats.since} />
-      </section>
-
-      <section className="space-y-5">
-        <div className="rule-title">
-          <div>
-            <p className="eyebrow">Written by you</p>
-            <h2 className="mt-1 font-serif text-3xl">Your reviews</h2>
-          </div>
-          <span className="text-xs text-text-tertiary">{reviewedEntries.length} rated</span>
-        </div>
-        {reviewedEntries.length === 0 ? (
-          <div className="card text-sm text-text-secondary">Your ratings and reviews will appear here after you finish a title.</div>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {reviewedEntries.map((entry) => (
-              <article key={entry.id} className="card !p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <Link href={`/media/${entry.mediaId}`} className="font-serif text-xl text-text-primary hover:text-accent">{entry.title}</Link>
-                    <p className="mt-1 text-xs font-bold uppercase tracking-wider text-text-tertiary">{entry.kind}{entry.year ? ` · ${entry.year}` : ""}</p>
-                  </div>
-                  <StarsDisplay value={entry.rating!} />
-                </div>
-                <p className="mt-3 line-clamp-3 text-sm leading-6 text-text-secondary">{entry.reviewBody || "You rated this without writing a review."}</p>
-                <Link href={`/media/${entry.mediaId}`} className="mt-3 inline-flex text-xs font-semibold text-accent hover:underline">View or edit review →</Link>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-5">
-        <div className="rule-title">
-          <div>
-            <p className="eyebrow">Collected</p>
-            <h2 className="mt-1 font-serif text-3xl">Your full library</h2>
-          </div>
-          <span className="text-xs text-text-tertiary">{entries.length} items</span>
-        </div>
-        <CollectionGrid
-          entries={entries}
-          loading={loading}
-          onEntryUpdated={(updated) => setEntries((previous) => previous.map((entry) => entry.id === updated.id ? updated : entry))}
-          onEntryDeleted={(entryId) => setEntries((previous) => previous.filter((entry) => entry.id !== entryId))}
-        />
-      </section>
 
       <div className="flex justify-center">
         <button className="btn-danger" onClick={doLogout}>
