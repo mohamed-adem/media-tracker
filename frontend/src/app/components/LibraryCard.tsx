@@ -22,7 +22,7 @@ export default function LibraryCard({ entry, onEdit }: { entry: LibraryEntry; on
         <div className="min-w-0 text-[0.9375rem] leading-tight">
           {entry.status === "COMPLETED" && entry.rating != null
             ? <Score value={entry.rating} />
-            : <p className="font-semibold">{STATUS_LABEL[entry.status]}{counted && <span className="block font-normal text-ink-2 tabular-nums">{entry.progressCurrent}{entry.progressTotal != null && ` of ${entry.progressTotal}`}</span>}</p>}
+            : <p className="font-semibold">{STATUS_LABEL[entry.status]}{counted && <span className="block font-normal text-ink-2 tabular-nums">{entry.seasonNumber != null && <><span aria-hidden="true">S{entry.seasonNumber}, </span><span className="sr-only">Season {entry.seasonNumber}, </span></>}{entry.progressCurrent}{entry.progressTotal != null && ` of ${entry.progressTotal}`}</span>}</p>}
           {entry.privateEntry && <p className="flex items-center gap-1 text-ink-2"><Icon name="lock" size={14} /><span>Private</span></p>}
         </div>
         <button type="button" className="btn-quiet !px-2.5" onClick={onEdit} aria-label={`Edit ${entry.title}`}>Edit</button>

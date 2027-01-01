@@ -82,6 +82,22 @@ public class ExternalSearchService {
     }
 
 
+    /** Regular seasons in order. Specials and seasons without announced episodes are left out. */
+    @Cacheable(cacheNames = "provider-search", key = "'seasons:' + #externalId", sync = true)
+    public List<ShowSeason> showSeasons(String externalId) {
+        Map<?, ?> body = fetch(tmdb.get().uri("/tv/{id}", externalId));
+        List<ShowSeason> out = new ArrayList<>();
+        for (Map<String, Object> season : resultList(body, "seasons")) {
+            if (season.get("season_number") instanceof Number number && number.intValue() > 0
+                && season.get("episode_count") instanceof Number episodes && episodes.intValue() > 0) {
+                out.add(new ShowSeason(number.intValue(), getString(season, "name"), episodes.intValue()));
+            }
+        }
+        out.sort(Comparator.comparingInt(ShowSeason::number));
+        return out;
+    }
+
+
     private List<SearchItem> mapTmdbMovieResults(Map<?, ?> body, int limit) {
         List<SearchItem> out = new ArrayList<>();
         List<Map<String, Object>> results = resultList(body, "results");

@@ -44,5 +44,6 @@ logging:
 mediatracker:
   tmdb:
     apiKey: ${TMDB_API_KEY}
+    baseUrl: ${TMDB_BASE_URL:https://api.themoviedb.org/3}
   rawg:
     apiKey: ${RAWG_API_KEY}

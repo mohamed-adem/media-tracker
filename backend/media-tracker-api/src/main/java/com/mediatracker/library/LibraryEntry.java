@@ -40,6 +40,10 @@ public class LibraryEntry {
     @Column(name = "progress_total", precision = 10, scale = 1)
     private BigDecimal progressTotal;
 
+    /** Shows only. Progress then counts episodes within this season. */
+    @Column(name = "season_number")
+    private Integer seasonNumber;
+
     @Column(name = "started_at")
     private LocalDate startedAt;
 
@@ -78,6 +82,8 @@ public class LibraryEntry {
     public void setProgressCurrent(BigDecimal progressCurrent) { this.progressCurrent = progressCurrent; }
     public BigDecimal getProgressTotal() { return progressTotal; }
     public void setProgressTotal(BigDecimal progressTotal) { this.progressTotal = progressTotal; }
+    public Integer getSeasonNumber() { return seasonNumber; }
+    public void setSeasonNumber(Integer seasonNumber) { this.seasonNumber = seasonNumber; }
     public LocalDate getStartedAt() { return startedAt; }
     public void setStartedAt(LocalDate startedAt) { this.startedAt = startedAt; }
     public LocalDate getCompletedAt() { return completedAt; }

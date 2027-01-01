@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useCallback, useRef } from "react"
 import Sheet from "./Sheet";
 import Cover from "./Cover";
 import KindTag from "./KindTag";
+import SeasonFields from "./SeasonFields";
 import MediaSearchBox from "./MediaSearchBox";
 import { StarRating } from "./StarRating";
 import { apiFetch } from "@/lib/api";
@@ -33,6 +34,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<LibraryStatus>("PLANNED");
   const [progressCurrent, setProgressCurrent] = useState("");
   const [progressTotal, setProgressTotal] = useState("");
+  const [season, setSeason] = useState("");
   const [privateEntry, setPrivateEntry] = useState(false);
   const [addReview, setAddReview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,6 +61,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
     setStatus("PLANNED");
     setProgressCurrent("");
     setProgressTotal("");
+    setSeason("");
     setPrivateEntry(false);
     setAddReview(false);
     setError(null);
@@ -89,6 +92,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
           status,
           progressCurrent: !tracksProgress || progressCurrent === "" ? null : Number(progressCurrent),
           progressTotal: !tracksProgress || progressTotal === "" ? null : Number(progressTotal),
+          seasonNumber: !tracksProgress || selection.kind !== "SHOW" || season === "" ? null : Number(season),
           privateEntry,
           rating: addReview ? Number(rating) : null,
           reviewBody: addReview ? body || null : null,
@@ -128,7 +132,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
                   <p className="mb-2 text-lg font-bold leading-tight">{selection.title}</p>
                   <KindTag kind={selection.kind} year={selection.year} />
                 </div>
-                <button type="button" className="btn-quiet" onClick={() => setSelection(null)}>Change</button>
+                <button type="button" className="btn-quiet" onClick={() => { setSelection(null); setSeason(""); setProgressCurrent(""); setProgressTotal(""); }}>Change</button>
               </div>
               <label className="field">
                 Library status
@@ -144,7 +148,13 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
                   {STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}
                 </select>
               </label>
-              {tracksProgress && (
+              {tracksProgress && (selection.kind === "SHOW" ? (
+                <SeasonFields
+                  externalId={selection.externalId}
+                  value={{ season, current: progressCurrent, total: progressTotal }}
+                  onChange={(next) => { setSeason(next.season); setProgressCurrent(next.current); setProgressTotal(next.total); }}
+                />
+              ) : (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="field">
                     Current progress
@@ -155,7 +165,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
                     <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0.1" step="0.1" value={progressTotal} onChange={(event) => setProgressTotal(event.target.value)} />
                   </label>
                 </div>
-              )}
+              ))}
               <div>
                 <label className="check">
                   <input type="checkbox" checked={privateEntry} onChange={(event) => setPrivateEntry(event.target.checked)} />

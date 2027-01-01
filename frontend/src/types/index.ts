@@ -25,6 +25,7 @@ export type Review = {
 export type LibraryEntry = {
   id: string;
   mediaId: string;
+  externalId: string | null;
   title: string;
   kind: MediaKind;
   year: number | null;
@@ -32,6 +33,8 @@ export type LibraryEntry = {
   status: LibraryStatus;
   progressCurrent: number | null;
   progressTotal: number | null;
+  /** Shows only. Progress then counts episodes within this season. */
+  seasonNumber: number | null;
   startedAt: string | null;
   completedAt: string | null;
   privateEntry: boolean;
@@ -41,6 +44,8 @@ export type LibraryEntry = {
   reviewBody: string | null;
   reviewedAt: string | null;
 };
+
+export type ShowSeason = { number: number; name: string | null; episodeCount: number };
 
 export type FeedItem = {
   reviewId: string;

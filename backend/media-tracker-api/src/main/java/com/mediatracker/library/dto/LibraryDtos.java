@@ -5,6 +5,7 @@ import com.mediatracker.media.MediaKind;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -26,6 +27,7 @@ public final class LibraryDtos {
         LibraryStatus status,
         @DecimalMin("0.0") @Digits(integer = 9, fraction = 1) BigDecimal progressCurrent,
         @DecimalMin(value = "0.0", inclusive = false) @Digits(integer = 9, fraction = 1) BigDecimal progressTotal,
+        @Min(1) Integer seasonNumber,
         LocalDate startedAt,
         LocalDate completedAt,
         Boolean privateEntry,
@@ -38,11 +40,13 @@ public final class LibraryDtos {
         LibraryStatus status,
         @DecimalMin("0.0") @Digits(integer = 9, fraction = 1) BigDecimal progressCurrent,
         @DecimalMin(value = "0.0", inclusive = false) @Digits(integer = 9, fraction = 1) BigDecimal progressTotal,
+        @Min(1) Integer seasonNumber,
         LocalDate startedAt,
         LocalDate completedAt,
         Boolean privateEntry,
         Boolean clearProgressCurrent,
-        Boolean clearProgressTotal
+        Boolean clearProgressTotal,
+        Boolean clearSeasonNumber
     ) {}
 
     public record ReviewUpdate(
@@ -61,6 +65,7 @@ public final class LibraryDtos {
         LibraryStatus status,
         BigDecimal progressCurrent,
         BigDecimal progressTotal,
+        Integer seasonNumber,
         LocalDate startedAt,
         LocalDate completedAt,
         boolean privateEntry,

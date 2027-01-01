@@ -49,6 +49,28 @@ class SearchControllerTest {
     }
 
     @Test
+    void showSeasonsAreOrderedWithoutSpecialsOrUnannouncedSeasons() {
+        var paths = new java.util.ArrayList<String>();
+        var client = WebClient.builder().exchangeFunction(request -> {
+            paths.add(request.url().getPath());
+            return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json").body("""
+                {"seasons":[
+                  {"season_number":0,"name":"Specials","episode_count":4},
+                  {"season_number":2,"name":"Season 2","episode_count":10},
+                  {"season_number":1,"name":"Season 1","episode_count":9},
+                  {"season_number":3,"name":"Season 3","episode_count":0}]}
+                """).build());
+        }).build();
+        var controller = new ShowSeasonController(new ExternalSearchService(client, client, client));
+
+        assertThat(controller.seasons("95396")).containsExactly(
+            new ShowSeason(1, "Season 1", 9), new ShowSeason(2, "Season 2", 10));
+        assertThat(paths).containsExactly("/tv/95396");
+        assertThatThrownBy(() -> controller.seasons("1/../../movie/2")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(paths).hasSize(1);
+    }
+
+    @Test
     void sixHeaderSlotsIncludeEveryMatchingKindInProviderRankOrder() {
         var svc = mock(ExternalSearchService.class);
         var controller = new SearchController(svc, new ExternalApiProps(), Runnable::run);

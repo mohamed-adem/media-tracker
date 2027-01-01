@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { patchJSON } from "@/lib/api";
+import { useSeasons } from "@/lib/useSeasons";
 import type { LibraryEntry } from "@/types";
 
-export type ProgressChange = { progressCurrent: number } | { status: "COMPLETED" };
+export type ProgressChange = { progressCurrent: number } | { seasonNumber: number; progressCurrent: number; progressTotal: number } | { status: "COMPLETED" };
 
 const patchEntry = (entry: LibraryEntry, change: ProgressChange) => patchJSON<LibraryEntry>(`/api/library/${entry.id}`, change);
 
 /**
- * One-tap updates for a title in progress. Shows count up one episode at a time. Everything else
+ * One-tap updates for a title in progress. Shows count up one episode at a time, then move on to
+ * the next season. Everything else
  * takes a typed number, since a book or game rarely moves by exactly one.
  */
 export default function ProgressControls({ entry, onUpdated, onFinished, save: store = patchEntry, children }: {
@@ -27,8 +29,10 @@ export default function ProgressControls({ entry, onUpdated, onFinished, save: s
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const updateButton = useRef<HTMLButtonElement>(null);
-  const { progressCurrent: current, progressTotal: total } = entry;
+  const { progressCurrent: current, progressTotal: total, seasonNumber: season } = entry;
   const atEnd = total != null && current != null && current >= total;
+  const seasons = useSeasons(entry.externalId, atEnd && season != null);
+  const nextSeason = atEnd && season != null ? seasons?.find((item) => item.number > season) : undefined;
 
   useEffect(() => {
     if (typing) input.current?.select();
@@ -75,8 +79,9 @@ export default function ProgressControls({ entry, onUpdated, onFinished, save: s
       ) : (
         <>
           <p className="font-bold leading-none" aria-live="polite">
+            {season != null && <span className="mb-1.5 block text-lg font-semibold">Season {season}</span>}
             {current != null ? (
-              <><span className="text-4xl tabular-nums">{current}</span>{total != null && <span className="ml-2 text-lg font-medium">of {total}</span>}</>
+              <><span className="text-4xl tabular-nums">{current}</span>{total != null && <span className="ml-2 text-lg font-medium">of {total}{season != null && " episodes"}</span>}</>
             ) : <span className="text-lg font-medium">{total != null ? `0 of ${total}` : "Started"}</span>}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -85,7 +90,10 @@ export default function ProgressControls({ entry, onUpdated, onFinished, save: s
             ) : (
               <button ref={updateButton} type="button" className="btn-on-ink" onClick={() => { setValue(current?.toString() ?? ""); setTyping(true); }} aria-label={`Update progress for ${entry.title}`}>Update</button>
             ))}
-            <button type="button" className={atEnd ? "btn-on-ink" : "btn-on-ink-outline"} disabled={busy} onClick={() => void save({ status: "COMPLETED" })} aria-label={`Mark ${entry.title} finished`}>Finished</button>
+            {nextSeason && (
+              <button type="button" className="btn-on-ink" disabled={busy} onClick={() => void save({ seasonNumber: nextSeason.number, progressCurrent: 0, progressTotal: nextSeason.episodeCount })} aria-label={`Start season ${nextSeason.number} of ${entry.title}`}>Start season {nextSeason.number}</button>
+            )}
+            <button type="button" className={atEnd && !nextSeason ? "btn-on-ink" : "btn-on-ink-outline"} disabled={busy} onClick={() => void save({ status: "COMPLETED" })} aria-label={`Mark ${entry.title} finished`}>Finished</button>
             {children}
           </div>
         </>
