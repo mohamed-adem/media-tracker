@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch, patchJSON } from "@/lib/api";
 import { logout } from "@/lib/auth";
 import { useRequireAuth } from "@/hooks/useAuth";
+import { useQuickAdd } from "@/app/components/QuickAddProvider";
 import { ProfileHeaderSkeleton } from "@/app/components/LoadingSkeleton";
 import LoadError from "@/app/components/LoadError";
 import CollectionGrid from "@/app/components/CollectionGrid";
@@ -15,6 +16,7 @@ import type { LibraryEntry, Me } from "@/types";
 export default function ProfilePage() {
   const r = useRouter();
   const { loading: authLoading } = useRequireAuth();
+  const quickAdd = useQuickAdd();
 
   const [me, setMe] = useState<Me | null>(null);
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
@@ -48,6 +50,13 @@ export default function ProfilePage() {
     })();
   }, [authLoading, attempt]);
 
+  useEffect(() => {
+    if (!quickAdd) return;
+    return quickAdd.onEntrySaved((created) => {
+      setEntries((previous) => [created, ...previous.filter((entry) => entry.id !== created.id)]);
+    });
+  }, [quickAdd]);
+
   const stats = useMemo(() => {
     const counts = { MOVIE: 0, SHOW: 0, GAME: 0, BOOK: 0 };
     let ratingSum = 0;
@@ -65,6 +74,7 @@ export default function ProfilePage() {
       movies: counts.MOVIE,
       shows: counts.SHOW,
       games: counts.GAME,
+      books: counts.BOOK,
       since: me?.createdAt ? new Date(me.createdAt).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "-",
     };
   }, [entries, me?.createdAt]);
@@ -107,7 +117,7 @@ export default function ProfilePage() {
         <h1 className="mt-2 font-serif text-4xl sm:text-5xl">Profile and taste.</h1>
         <p className="mt-2 text-sm text-text-secondary">Keep your identity simple; let the library do most of the talking.</p>
       </div>
-      {err && <div className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>}
+      {err && <div role="alert" className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>}
 
       {loadFailed ? (
         <LoadError message="We couldn’t load your profile." onRetry={() => setAttempt((n) => n + 1)} />
@@ -126,15 +136,17 @@ export default function ProfilePage() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   maxLength={100}
+                  aria-label="Display name"
                   required
                 />
-                <div className="text-sm text-paper/50">{me.email}</div>
+                <div className="text-sm text-paper/65">{me.email}</div>
                 <textarea
-                  className="input min-h-[88px] !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/40"
+                  className="input min-h-[88px] !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/65"
                   placeholder="Add a short bio"
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   maxLength={500}
+                  aria-label="Bio"
                 />
               </div>
               <button className="btn !bg-paper !text-ink !shadow-none hover:!bg-accent hover:!text-white" type="submit" disabled={saving || !displayName.trim()}>
@@ -143,12 +155,13 @@ export default function ProfilePage() {
             </div>
           </form>
 
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             <StatCard label="Total" value={stats.total.toString()} />
             <StatCard label="Avg" value={stats.avg} />
             <StatCard label="Movies" value={stats.movies.toString()} />
             <StatCard label="Shows" value={stats.shows.toString()} />
             <StatCard label="Games" value={stats.games.toString()} />
+            <StatCard label="Books" value={stats.books.toString()} />
             <StatCard label="Since" value={stats.since} />
           </section>
 
@@ -187,7 +200,7 @@ export default function ProfilePage() {
                 <p className="eyebrow">Collected</p>
                 <h2 className="mt-1 font-serif text-3xl">Your full library</h2>
               </div>
-              <span className="text-xs text-text-tertiary">{entries.length} items</span>
+              <span className="text-xs text-text-tertiary">{entries.length} {entries.length === 1 ? "item" : "items"}</span>
             </div>
             <CollectionGrid
               entries={entries}
@@ -212,7 +225,7 @@ function StatCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="card !p-4">
       <div className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary">{label}</div>
-      <div className="mt-1 font-serif text-3xl text-text-primary">{value}</div>
+      <div className="mt-1 whitespace-nowrap font-serif text-2xl text-text-primary">{value}</div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import Header from "./components/Header";
 import { QuickAddProvider } from "./components/QuickAddProvider";
 
 export const metadata: Metadata = {
-  title: "Media Tracker — your culture, in one place",
+  title: { default: "Media Tracker — your culture, in one place", template: "%s · Media Tracker" },
   description: "Keep a personal library of the movies, shows, games, and books that shape your taste.",
 };
 

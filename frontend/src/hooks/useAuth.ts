@@ -2,26 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { isLoggedIn } from "@/lib/auth";
+import { isLoggedIn, loginPath } from "@/lib/auth";
 
 /**
  * Hook that requires authentication.
- * Redirects to /login if not authenticated.
- * Handles SSR hydration by waiting for mount.
+ * Redirects to /login if not authenticated, and keeps reporting `loading` while it does
+ * so signed-out visitors never see the page or trigger its requests.
  */
 export function useRequireAuth() {
   const r = useRouter();
   const [authed, setAuthed] = useState(false);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (isLoggedIn()) {
       setAuthed(true);
     } else {
-      r.replace("/login");
+      r.replace(loginPath());
     }
-    setLoading(false);
   }, [r]);
 
-  return { authed, loading };
+  return { authed, loading: !authed };
 }

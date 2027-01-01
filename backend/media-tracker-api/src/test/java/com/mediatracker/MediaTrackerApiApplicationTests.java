@@ -618,6 +618,37 @@ class MediaTrackerApiApplicationTests {
         }
     }
 
+    @Test
+    void savedProgressIsRemovedOnlyWhenExplicitlyCleared() throws Exception {
+        Session owner = register("progress-owner");
+        String created = mvc.perform(post("/api/library")
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"kind":"BOOK","externalId":"progress-book","title":"Progress Book",
+                     "status":"IN_PROGRESS","progressCurrent":5,"progressTotal":10}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String entryId = json.readTree(created).get("id").asText();
+
+        mvc.perform(patch("/api/library/{entryId}", entryId)
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"progressCurrent\":null,\"progressTotal\":null}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressCurrent").value(5.0))
+            .andExpect(jsonPath("$.progressTotal").value(10.0));
+
+        mvc.perform(patch("/api/library/{entryId}", entryId)
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"progressCurrent\":12,\"clearProgressTotal\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressCurrent").value(12.0))
+            .andExpect(jsonPath("$.progressTotal").isEmpty());
+    }
+
     private void befriend(Session requester, Session accepter) throws Exception {
         mvc.perform(post("/api/friends/{friendId}", accepter.userId())
                 .header("Authorization", "Bearer " + requester.accessToken())

@@ -28,6 +28,13 @@ export default function DiscoverPage() {
       .finally(() => setLoading(false));
   }, [authLoading, attempt]);
 
+  useEffect(() => {
+    if (!quickAdd) return;
+    return quickAdd.onEntrySaved((entry) => {
+      setItems((current) => current.filter((item) => item.mediaId !== entry.mediaId));
+    });
+  }, [quickAdd]);
+
   if (authLoading) return null;
 
   return (

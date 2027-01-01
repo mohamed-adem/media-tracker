@@ -81,7 +81,7 @@ export default function MediaDetailPage() {
             )}
           </div>
           <div className="flex flex-col justify-end p-6 sm:p-9">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-paper/55">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-paper/65">
               {KIND_LABELS[detail.kind]}{detail.year ? ` · ${detail.year}` : ""}
             </p>
             <h1 className="mt-3 max-w-3xl font-serif text-4xl leading-tight sm:text-6xl">{detail.title}</h1>

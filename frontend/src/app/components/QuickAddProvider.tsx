@@ -68,6 +68,8 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
     return () => { listenersRef.current.delete(cb); };
   }, []);
 
+  const tracksProgress = status === "IN_PROGRESS" || status === "PAUSED";
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!selection) return;
@@ -83,8 +85,8 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
           year: selection.year,
           posterUrl: selection.posterUrl,
           status,
-          progressCurrent: progressCurrent === "" ? null : Number(progressCurrent),
-          progressTotal: progressTotal === "" ? null : Number(progressTotal),
+          progressCurrent: !tracksProgress || progressCurrent === "" ? null : Number(progressCurrent),
+          progressTotal: !tracksProgress || progressTotal === "" ? null : Number(progressTotal),
           privateEntry,
           rating: addReview ? Number(rating) : null,
           reviewBody: addReview ? body || null : null,
@@ -107,7 +109,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
         <Modal onClose={() => setShow(false)} title="Add to library">
           {!selection ? (
             <div className="space-y-3">
-              <select className="input" value={kind} onChange={(e) => setKind(e.target.value as MediaKind)}>
+              <select className="input" aria-label="Media type" value={kind} onChange={(e) => setKind(e.target.value as MediaKind)}>
                 <option value="MOVIE">Movie</option>
                 <option value="SHOW">TV Show</option>
                 <option value="GAME">Game</option>
@@ -169,7 +171,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
                   Keep this entry private
                 </label>
               </div>
-              {(status === "IN_PROGRESS" || status === "PAUSED") && (
+              {tracksProgress && (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-text-secondary">
                     Current progress
@@ -190,13 +192,13 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
               {addReview && (
                 <>
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-wider text-text-secondary">Your rating</label>
+                <span className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Your rating</span>
                 <StarRating value={rating} onChange={setRating} />
               </div>
-              <textarea className="input min-h-[80px]" placeholder="Your thoughts..." value={body} onChange={(e) => setBody(e.target.value)} />
+              <textarea className="input min-h-[80px]" maxLength={4000} aria-label="Your review" placeholder="Your thoughts..." value={body} onChange={(e) => setBody(e.target.value)} />
                 </>
               )}
-              {error && <div className="rounded-lg bg-danger-muted px-3 py-2 text-sm text-danger">{error}</div>}
+              {error && <div role="alert" className="rounded-lg bg-danger-muted px-3 py-2 text-sm text-danger">{error}</div>}
               <div className="flex justify-end gap-2">
                 <button type="button" className="btn-ghost" onClick={() => setShow(false)} disabled={busy}>Cancel</button>
                 <button type="submit" className="btn" disabled={busy}>{busy ? "Saving..." : "Add to library"}</button>

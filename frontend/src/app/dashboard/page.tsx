@@ -83,7 +83,7 @@ export default function DashboardPage() {
     };
   }, [entries]);
 
-  if (authLoading || !authed) return <p role="status">Checking your session…</p>;
+  if (authLoading) return <p role="status">Checking your session…</p>;
   if (err) return (
     <div className="card space-y-4">
       <p role="alert">{err}</p>
@@ -163,7 +163,7 @@ export default function DashboardPage() {
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-ink/80 p-4">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-paper/45">{label}</div>
+      <div className="text-[10px] font-bold uppercase tracking-wider text-paper/65">{label}</div>
       <div className="mt-1 font-serif text-3xl text-paper">{value}</div>
     </div>
   );

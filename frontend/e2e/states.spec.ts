@@ -1,50 +1,14 @@
 import { expect, test } from "@playwright/test";
+import { badGateway, mockApi } from "./mock";
 
-const payload = Buffer.from(JSON.stringify({ email: "reader@example.com" })).toString("base64url");
-const accessToken = `mock.${payload}.mock`;
-const entry = {
-  id: "1", mediaId: "2", kind: "BOOK", title: "Foundation", year: 1951, posterUrl: null, status: "COMPLETED",
-  progressCurrent: null, progressTotal: null, privateEntry: false, rating: 4.5, reviewBody: "Old review",
-  createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z",
-};
-const list = {
-  id: "l1", name: "Favorites", description: "", privateList: true,
-  items: [{ id: "i1", mediaId: "2", kind: "BOOK", title: "Foundation", year: 1951, posterUrl: null, position: 0, note: null }],
-};
-const badGateway = { status: 502, contentType: "text/html", body: "<html><body><h1>502 Bad Gateway</h1></body></html>" };
-
-test.beforeEach(async ({ page, baseURL }) => {
-  await page.addInitScript(token => {
-    localStorage.setItem("accessToken", token);
-    localStorage.setItem("refreshToken", "mock-refresh");
-  }, accessToken);
-  await page.route("**/*", route => {
-    const { origin, pathname } = new URL(route.request().url());
-    if (!pathname.startsWith("/api/")) return origin === baseURL ? route.continue() : route.abort();
-    switch (pathname) {
-      case "/api/users/me":
-        return route.fulfill({ json: { email: "reader@example.com", displayName: "Reader", bio: "", createdAt: "2026-06-15T00:00:00Z" } });
-      case "/api/notifications": return route.fulfill({ json: { unreadCount: 0, notifications: [] } });
-      case "/api/library": return route.fulfill({ json: [entry] });
-      case "/api/library/1": return route.fulfill({ json: { ...entry, ...route.request().postDataJSON() } });
-      case "/api/lists": return route.fulfill({ json: [list] });
-      case "/api/lists/l1/items/i1":
-        return route.fulfill({ json: { ...list, items: [{ ...list.items[0], ...route.request().postDataJSON() }] } });
-      case "/api/search":
-        return route.fulfill({
-          json: Array.from({ length: 8 }, (_, i) => ({ kind: "MOVIE", externalId: `${i}`, title: `Dune ${i}`, year: 2000, posterUrl: null })),
-        });
-      default: return route.fulfill({ json: [] });
-    }
-  });
-});
+test.beforeEach(({ page, baseURL }) => mockApi(page, baseURL!));
 
 const pages = [
   { path: "/lists", api: "/api/lists", message: "load your lists", empty: "No lists yet", ready: "1 item · Private" },
   { path: "/friends", api: "/api/friends", message: "load your friends", empty: "No friends yet", ready: "No friends yet" },
   { path: "/discover", api: "/api/recommendations", message: "load your suggestions", empty: "Nothing to suggest yet", ready: "Nothing to suggest yet" },
   { path: "/notifications", api: "/api/notifications", message: "load your inbox", empty: "Nothing new", ready: "Nothing new" },
-  { path: "/profile", api: "/api/library", message: "load your profile", empty: "0 items", ready: "1 items" },
+  { path: "/profile", api: "/api/library", message: "load your profile", empty: "0 items", ready: "1 item" },
 ];
 
 for (const { path, api, message, empty, ready } of pages) {

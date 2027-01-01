@@ -5,6 +5,7 @@ import {
   loadRefreshToken,
   setAccessToken,
   saveTokens,
+  loginPath,
   logout,
 } from "@/lib/auth";
 
@@ -49,7 +50,7 @@ let refreshing: Promise<void> | null = null;
 
 function expireSession(): never {
   logout();
-  if (typeof window !== "undefined") window.location.replace("/login");
+  if (typeof window !== "undefined") window.location.replace(loginPath());
   throw new Error("Session expired");
 }
 
@@ -166,8 +167,6 @@ export async function getJSON<T>(
 }
 
 export type AuthResponse = { accessToken: string; refreshToken: string };
-export type RegisterPayload = { email: string; password: string; displayName: string };
-export type LoginPayload = { email: string; password: string };
 
 export async function patchJSON<T>(
   path: string,
@@ -181,10 +180,3 @@ export async function patchJSON<T>(
     ...(opts.init ?? {}),
   });
 }
-
-export const Auth = {
-  register: (data: RegisterPayload) =>
-    postJSON<AuthResponse>("/api/auth/register", data),
-  login: (data: LoginPayload) =>
-    postJSON<AuthResponse>("/api/auth/login", data),
-};

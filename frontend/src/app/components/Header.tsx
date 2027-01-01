@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isDemoToken, loadAccessToken, logout, subscribeToSession } from "@/lib/auth";
 import MobileMenu from "./MobileMenu";
+import UnreadBadge from "./UnreadBadge";
 import HeaderSearch from "./HeaderSearch";
 import { useQuickAdd } from "./QuickAddProvider";
 import { apiFetch } from "@/lib/api";
@@ -77,6 +78,7 @@ export default function Header() {
                   <Link
                     key={link.href}
                     href={link.href}
+                    aria-current={active ? "page" : undefined}
                     className={`rounded-full px-3.5 py-2 text-sm font-semibold transition-colors ${
                       active
                         ? "bg-ink text-paper"
@@ -84,11 +86,7 @@ export default function Header() {
                     }`}
                   >
                     {link.label}
-                    {link.href === "/notifications" && unreadCount > 0 ? (
-                      <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[10px] leading-none text-white">
-                        {unreadCount > 99 ? "99+" : unreadCount}
-                      </span>
-                    ) : null}
+                    {link.href === "/notifications" && <UnreadBadge count={unreadCount} />}
                   </Link>
                 );
               })}
@@ -110,19 +108,20 @@ export default function Header() {
             {/* Mobile hamburger */}
             <button
               onClick={() => setMenuOpen(true)}
-              className="btn-ghost !p-2 xl:!hidden"
-              aria-label="Open menu"
+              className="btn-ghost relative !p-2 xl:!hidden"
+              aria-label={unreadCount > 0 ? `Open menu, ${unreadCount} unread` : "Open menu"}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <path d="M3 12h18M3 6h18M3 18h18" />
               </svg>
+              {unreadCount > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />}
             </button>
           </div>
         </div>
       </header>
 
       {/* Mobile menu drawer */}
-      <MobileMenu open={menuOpen} onClose={closeMenu} authed={authed} onLogout={doLogout} />
+      <MobileMenu open={menuOpen} onClose={closeMenu} authed={authed} unreadCount={unreadCount} onLogout={doLogout} />
     </>
   );
 }

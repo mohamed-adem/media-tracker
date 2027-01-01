@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 
 /* ---------- Read-only star display ---------- */
 
@@ -10,7 +10,7 @@ export function StarsDisplay({ value, small = false }: { value: number; small?: 
   const half = value - full >= 0.5;
 
   return (
-    <div className={`inline-flex ${small ? "scale-90" : ""}`} aria-label={`${value} stars`}>
+    <div className={`inline-flex ${small ? "scale-90" : ""}`} role="img" aria-label={`${value} out of 5 stars`}>
       {Array.from({ length: 5 }).map((_, i) => {
         const filled = i < full;
         const showHalf = i === full && half;
@@ -29,6 +29,9 @@ export function StarsDisplay({ value, small = false }: { value: number; small?: 
 /* ---------- Interactive star rating ---------- */
 
 export function StarRating({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  // Holds what is being typed, so the field can be empty or incomplete mid-edit.
+  const [draft, setDraft] = useState<string | null>(null);
+
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div className="inline-flex gap-1" role="group" aria-label={`Rating: ${value.toFixed(1)} out of 5`}>
@@ -41,7 +44,7 @@ export function StarRating({ value, onChange }: { value: number; onChange: (v: n
               type="button"
               className="flex h-11 w-11 items-center justify-center rounded-xl border border-ink/15 bg-bg-surface text-3xl leading-none shadow-sm transition hover:border-star hover:bg-star/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               aria-label={`Set rating to ${starValue} stars`}
-              onClick={() => onChange(starValue)}
+              onClick={() => { setDraft(null); onChange(starValue); }}
             >
               <span className="relative inline-block text-border" aria-hidden="true">
                 ★
@@ -59,8 +62,11 @@ export function StarRating({ value, onChange }: { value: number; onChange: (v: n
           min="0.5"
           max="5"
           step="0.5"
-          value={value}
+          required
+          value={draft ?? value}
+          onBlur={() => setDraft(null)}
           onChange={(event) => {
+            setDraft(event.currentTarget.value);
             const next = event.currentTarget.valueAsNumber;
             if (Number.isFinite(next) && next >= 0.5 && next <= 5) {
               onChange(Math.round(next * 2) / 2);
