@@ -1,63 +1,51 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
-/* ---------- Read-only star display ---------- */
+const STAR = "M12 2.5l2.95 6.25 6.8.85-5 4.7 1.3 6.8L12 17.75 5.95 21.1l1.3-6.8-5-4.7 6.8-.85z";
 
-export function StarsDisplay({ value, small = false }: { value: number; small?: boolean }) {
-  const uid = useId();
-  const full = Math.floor(value);
-  const half = value - full >= 0.5;
+/* ---------- Read-only score ---------- */
 
+export function Score({ value, className = "" }: { value: number; className?: string }) {
   return (
-    <div className={`inline-flex ${small ? "scale-90" : ""}`} role="img" aria-label={`${value} out of 5 stars`}>
-      {Array.from({ length: 5 }).map((_, i) => {
-        const filled = i < full;
-        const showHalf = i === full && half;
-        return (
-          <span key={i} className="relative inline-block w-4 h-4 mr-0.5">
-            <StarOutline />
-            {filled && <StarFill />}
-            {showHalf && <StarHalf idSuffix={`${uid}-${i}`} />}
-          </span>
-        );
-      })}
-    </div>
+    <span className={`inline-flex items-baseline gap-1 whitespace-nowrap font-bold tabular-nums ${className}`} role="img" aria-label={`${value} out of 5 stars`}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="translate-y-[0.125em]"><path d={STAR} /></svg>
+      <span aria-hidden="true">{value.toFixed(1)}</span>
+    </span>
   );
 }
 
-/* ---------- Interactive star rating ---------- */
+/* ---------- Interactive rating ---------- */
 
 export function StarRating({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   // Holds what is being typed, so the field can be empty or incomplete mid-edit.
   const [draft, setDraft] = useState<string | null>(null);
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="inline-flex gap-1" role="group" aria-label={`Rating: ${value.toFixed(1)} out of 5`}>
-        {Array.from({ length: 5 }).map((_, index) => {
-          const starValue = index + 1;
-          const fill = Math.max(0, Math.min(1, value - index));
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="-ml-1.5 inline-flex" role="group" aria-label={`Rating: ${value.toFixed(1)} out of 5`}>
+        {[1, 2, 3, 4, 5].map((star) => {
+          const fill = Math.max(0, Math.min(1, value - star + 1));
           return (
             <button
-              key={starValue}
+              key={star}
               type="button"
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-ink/15 bg-bg-surface text-3xl leading-none shadow-sm transition hover:border-star hover:bg-star/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              aria-label={`Set rating to ${starValue} stars`}
-              onClick={() => { setDraft(null); onChange(starValue); }}
+              className="group flex size-11 items-center justify-center rounded-md hover:bg-sunken"
+              aria-label={`Set rating to ${star} stars`}
+              onClick={() => { setDraft(null); onChange(star); }}
             >
-              <span className="relative inline-block text-border" aria-hidden="true">
-                ★
-                <span className="absolute inset-0 overflow-hidden text-star" style={{ width: `${fill * 100}%` }}>★</span>
-              </span>
+              <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true">
+                <path d={STAR} fill="var(--color-sunken)" stroke="var(--color-control)" strokeWidth="1.5" strokeLinejoin="round" />
+                <path d={STAR} fill="var(--color-ink)" style={{ clipPath: `inset(0 ${(1 - fill) * 100}% 0 0)` }} />
+              </svg>
             </button>
           );
         })}
       </div>
-      <label className="flex items-center gap-2 text-sm font-semibold text-text-secondary">
+      <label className="flex items-center gap-2 font-semibold">
         Score
         <input
-          className="input !w-20 !py-2"
+          className="input !w-20"
           type="number"
           min="0.5"
           max="5"
@@ -74,45 +62,8 @@ export function StarRating({ value, onChange }: { value: number; onChange: (v: n
           }}
           aria-label="Numeric rating"
         />
-        <span className="text-text-tertiary">/ 5</span>
+        <span className="font-normal text-ink-2">of 5</span>
       </label>
     </div>
-  );
-}
-
-/* ---------- SVG primitives ---------- */
-
-function StarOutline() {
-  return (
-    <svg viewBox="0 0 24 24" className="absolute inset-0 text-border" fill="none" stroke="currentColor" strokeWidth="1.2">
-      <path d="M12 17.27 18.18 21 16.54 13.97 22 9.24 14.81 8.63 12 2 9.19 8.63 2 9.24 7.46 13.97 5.82 21z" />
-    </svg>
-  );
-}
-
-function StarFill() {
-  return (
-    <svg viewBox="0 0 24 24" className="absolute inset-0 text-star" fill="currentColor">
-      <path d="M12 17.27 18.18 21 16.54 13.97 22 9.24 14.81 8.63 12 2 9.19 8.63 2 9.24 7.46 13.97 5.82 21z" />
-    </svg>
-  );
-}
-
-function StarHalf({ idSuffix }: { idSuffix: string }) {
-  const gradId = `half-grad-${idSuffix}`;
-  return (
-    <svg viewBox="0 0 24 24" className="absolute inset-0">
-      <defs>
-        <linearGradient id={gradId} x1="0" x2="1">
-          <stop offset="50%" stopColor="var(--color-star)" />
-          <stop offset="50%" stopColor="transparent" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M12 17.27 18.18 21 16.54 13.97 22 9.24 14.81 8.63 12 2 9.19 8.63 2 9.24 7.46 13.97 5.82 21z"
-        fill={`url(#${gradId})`}
-        stroke="var(--color-star)"
-      />
-    </svg>
   );
 }

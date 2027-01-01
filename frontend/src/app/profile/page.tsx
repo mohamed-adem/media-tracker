@@ -2,19 +2,19 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { apiFetch, patchJSON } from "@/lib/api";
-import { logout } from "@/lib/auth";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { useQuickAdd } from "@/app/components/QuickAddProvider";
-import { ProfileHeaderSkeleton } from "@/app/components/LoadingSkeleton";
+import Avatar from "@/app/components/Avatar";
+import EmptyState from "@/app/components/EmptyState";
+import { RowsSkeleton } from "@/app/components/LoadingSkeleton";
+import ReviewItem from "@/app/components/ReviewItem";
+import Sheet from "@/app/components/Sheet";
 import LoadError from "@/app/components/LoadError";
-import CollectionGrid from "@/app/components/CollectionGrid";
-import { StarsDisplay } from "@/app/components/StarRating";
+import { KINDS, KIND_PLURAL, plural } from "@/lib/media";
 import type { LibraryEntry, Me } from "@/types";
 
 export default function ProfilePage() {
-  const r = useRouter();
   const { loading: authLoading } = useRequireAuth();
   const quickAdd = useQuickAdd();
 
@@ -27,6 +27,7 @@ export default function ProfilePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [err, setErr] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -57,32 +58,17 @@ export default function ProfilePage() {
     });
   }, [quickAdd]);
 
-  const stats = useMemo(() => {
-    const counts = { MOVIE: 0, SHOW: 0, GAME: 0, BOOK: 0 };
-    let ratingSum = 0;
-    let ratedCount = 0;
-    for (const entry of entries) {
-      if (entry.kind in counts) counts[entry.kind] += 1;
-      if (entry.rating != null) {
-        ratingSum += entry.rating;
-        ratedCount += 1;
-      }
-    }
-    return {
-      total: entries.length,
-      avg: ratedCount ? (ratingSum / ratedCount).toFixed(1) : "-",
-      movies: counts.MOVIE,
-      shows: counts.SHOW,
-      games: counts.GAME,
-      books: counts.BOOK,
-      since: me?.createdAt ? new Date(me.createdAt).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "-",
-    };
-  }, [entries, me?.createdAt]);
-
-  const reviewedEntries = useMemo(
-    () => entries.filter((entry) => entry.rating != null),
+  const reviewed = useMemo(
+    () => entries.filter((entry) => entry.rating != null).sort((a, b) => new Date(b.reviewedAt ?? b.updatedAt).getTime() - new Date(a.reviewedAt ?? a.updatedAt).getTime()),
     [entries]
   );
+
+  function startEditing() {
+    setDisplayName(me?.displayName ?? "");
+    setBio(me?.bio ?? "");
+    setErr(null);
+    setEditing(true);
+  }
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -96,6 +82,7 @@ export default function ProfilePage() {
       setMe(updated);
       setDisplayName(updated.displayName);
       setBio(updated.bio ?? "");
+      setEditing(false);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Failed to save profile");
     } finally {
@@ -103,129 +90,89 @@ export default function ProfilePage() {
     }
   }
 
-  function doLogout() {
-    logout();
-    r.replace("/login");
-  }
-
   if (authLoading) return null;
 
+  if (loadFailed || loading || !me) return (
+    <>
+      <h1 className="heading mb-5">Profile</h1>
+      {loadFailed ? <LoadError message="We couldn’t load your profile." onRetry={() => setAttempt((n) => n + 1)} /> : <RowsSkeleton />}
+    </>
+  );
+
   return (
-    <div className="mx-auto max-w-6xl space-y-8 animate-fade-in-up">
-      <div className="border-b border-ink/15 pb-6">
-        <p className="eyebrow">Your corner</p>
-        <h1 className="mt-2 font-serif text-4xl sm:text-5xl">Profile and taste.</h1>
-        <p className="mt-2 text-sm text-text-secondary">Keep your identity simple; let the library do most of the talking.</p>
+    <>
+      <div className="flex flex-wrap items-start gap-5">
+        <Avatar name={me.displayName} large />
+        <div className="min-w-56 flex-1">
+          <h1 className="break-words text-3xl sm:text-4xl">{me.displayName}</h1>
+          {me.bio && <p className="mt-2 max-w-[65ch] text-lg">{me.bio}</p>}
+          <p className="mt-1.5 text-ink-2">
+            {me.email}{me.createdAt && `, member since ${new Date(me.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}`}
+          </p>
+        </div>
+        <button type="button" className="btn-outline" onClick={startEditing}>Edit profile</button>
       </div>
-      {err && <div role="alert" className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>}
 
-      {loadFailed ? (
-        <LoadError message="We couldn’t load your profile." onRetry={() => setAttempt((n) => n + 1)} />
-      ) : loading || !me ? (
-        <ProfileHeaderSkeleton />
-      ) : (
-        <>
-          <form onSubmit={saveProfile} className="card-dark space-y-5">
-            <div className="flex flex-col items-start gap-5 sm:flex-row">
-              <div className="flex h-20 w-20 flex-none items-center justify-center rounded-full bg-accent text-3xl font-bold text-white">
-                {me.displayName.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex-1 space-y-2">
-                <input
-                  className="input"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  maxLength={100}
-                  aria-label="Display name"
-                  required
-                />
-                <div className="text-sm text-paper/65">{me.email}</div>
-                <textarea
-                  className="input min-h-[88px] !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/65"
-                  placeholder="Add a short bio"
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  maxLength={500}
-                  aria-label="Bio"
-                />
-              </div>
-              <button className="btn !bg-paper !text-ink !shadow-none hover:!bg-accent hover:!text-white" type="submit" disabled={saving || !displayName.trim()}>
-                {saving ? "Saving..." : "Save"}
-              </button>
+      <div className="mt-10 grid items-start gap-10 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-14">
+        <section>
+          <div className="mb-4 flex items-baseline justify-between gap-4">
+            <h2 className="heading">How you rate</h2>
+            <Link href="/dashboard" className="link">{plural(entries.length, "title", "titles")}</Link>
+          </div>
+          <RatingHabits entries={entries} />
+        </section>
+
+        <section>
+          <h2 className="heading mb-5">Your reviews</h2>
+          {reviewed.length === 0 ? (
+            <EmptyState title="No reviews yet" description="Finish a title and rate it. Your reviews collect here." action={<Link href="/dashboard" className="btn-outline">Go to your library</Link>} />
+          ) : (
+            <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
+              {reviewed.map((entry) => <ReviewItem key={entry.id} review={entry} fallback="You rated this without writing a review." />)}
             </div>
+          )}
+        </section>
+      </div>
+
+      {editing && (
+        <Sheet title="Edit profile" onClose={() => setEditing(false)}>
+          <form onSubmit={saveProfile} className="space-y-5">
+            <label className="field">
+              Display name
+              <input className="input mt-1.5 font-normal" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={100} required />
+            </label>
+            <label className="field">
+              Bio
+              <textarea className="input mt-1.5 min-h-28 font-normal" placeholder="What do you like to watch, play and read?" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={500} />
+            </label>
+            {err && <p role="alert" className="error-note">{err}</p>}
+            <button className="btn w-full" type="submit" disabled={saving || !displayName.trim()}>{saving ? "Saving…" : "Save"}</button>
           </form>
-
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-            <StatCard label="Total" value={stats.total.toString()} />
-            <StatCard label="Avg" value={stats.avg} />
-            <StatCard label="Movies" value={stats.movies.toString()} />
-            <StatCard label="Shows" value={stats.shows.toString()} />
-            <StatCard label="Games" value={stats.games.toString()} />
-            <StatCard label="Books" value={stats.books.toString()} />
-            <StatCard label="Since" value={stats.since} />
-          </section>
-
-          <section className="space-y-5">
-            <div className="rule-title">
-              <div>
-                <p className="eyebrow">Written by you</p>
-                <h2 className="mt-1 font-serif text-3xl">Your reviews</h2>
-              </div>
-              <span className="text-xs text-text-tertiary">{reviewedEntries.length} rated</span>
-            </div>
-            {reviewedEntries.length === 0 ? (
-              <div className="card text-sm text-text-secondary">Your ratings and reviews will appear here after you finish a title.</div>
-            ) : (
-              <div className="grid gap-3 md:grid-cols-2">
-                {reviewedEntries.map((entry) => (
-                  <article key={entry.id} className="card !p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <Link href={`/media/${entry.mediaId}`} className="font-serif text-xl text-text-primary hover:text-accent">{entry.title}</Link>
-                        <p className="mt-1 text-xs font-bold uppercase tracking-wider text-text-tertiary">{entry.kind}{entry.year ? ` · ${entry.year}` : ""}</p>
-                      </div>
-                      <StarsDisplay value={entry.rating!} />
-                    </div>
-                    <p className="mt-3 line-clamp-3 text-sm leading-6 text-text-secondary">{entry.reviewBody || "You rated this without writing a review."}</p>
-                    <Link href={`/media/${entry.mediaId}`} className="mt-3 inline-flex text-xs font-semibold text-accent hover:underline">View or edit review →</Link>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-5">
-            <div className="rule-title">
-              <div>
-                <p className="eyebrow">Collected</p>
-                <h2 className="mt-1 font-serif text-3xl">Your full library</h2>
-              </div>
-              <span className="text-xs text-text-tertiary">{entries.length} {entries.length === 1 ? "item" : "items"}</span>
-            </div>
-            <CollectionGrid
-              entries={entries}
-              loading={false}
-              onEntryUpdated={(updated) => setEntries((previous) => previous.map((entry) => entry.id === updated.id ? updated : entry))}
-              onEntryDeleted={(entryId) => setEntries((previous) => previous.filter((entry) => entry.id !== entryId))}
-            />
-          </section>
-        </>
+        </Sheet>
       )}
-
-      <div className="flex justify-center">
-        <button className="btn-danger" onClick={doLogout}>
-          Log out
-        </button>
-      </div>
-    </div>
+    </>
   );
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
+/** Per type: how many titles, and the average score given to the rated ones. */
+function RatingHabits({ entries }: { entries: LibraryEntry[] }) {
+  const rows = KINDS.map((kind) => {
+    const ofKind = entries.filter((entry) => entry.kind === kind);
+    const ratings = ofKind.flatMap((entry) => entry.rating ?? []);
+    return { kind, count: ofKind.length, average: ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : null };
+  });
+
   return (
-    <div className="card !p-4">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary">{label}</div>
-      <div className="mt-1 whitespace-nowrap font-serif text-2xl text-text-primary">{value}</div>
-    </div>
+    <dl className="space-y-2">
+      {rows.map(({ kind, count, average }) => (
+        <div key={kind} className={`ink-field kind-${kind} flex min-h-16 items-center justify-between gap-3 rounded-md px-4 py-2`}>
+          <dt className="text-lg font-bold">{KIND_PLURAL[kind]}</dt>
+          <dd className="text-right font-medium tabular-nums">
+            <span className="block text-lg font-bold">{average == null ? "No ratings" : `${average.toFixed(1)} average`}</span>
+            {plural(count, "title", "titles")}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

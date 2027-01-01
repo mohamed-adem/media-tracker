@@ -1,132 +1,103 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CollectionCardSkeleton } from "./LoadingSkeleton";
 import EmptyState from "./EmptyState";
-import MediaCard from "./MediaCard";
+import LibraryCard from "./LibraryCard";
+import { KINDS, KIND_PLURAL, STATUSES, STATUS_LABEL } from "@/lib/media";
 import type { LibraryEntry, LibraryStatus, MediaKind } from "@/types";
-
-const FILTERS: { label: string; value: MediaKind | "ALL" }[] = [
-  { label: "All", value: "ALL" },
-  { label: "🎬 Movies", value: "MOVIE" },
-  { label: "📺 Shows", value: "SHOW" },
-  { label: "🎮 Games", value: "GAME" },
-  { label: "📚 Books", value: "BOOK" },
-];
-
-const STATUS_FILTERS: { label: string; value: LibraryStatus | "ALL" }[] = [
-  { label: "Any status", value: "ALL" },
-  { label: "Want to start", value: "PLANNED" },
-  { label: "In progress", value: "IN_PROGRESS" },
-  { label: "Completed", value: "COMPLETED" },
-  { label: "Paused", value: "PAUSED" },
-  { label: "Dropped", value: "DROPPED" },
-];
 
 type Props = {
   entries: LibraryEntry[];
-  loading: boolean;
-  showFilters?: boolean;
-  onEntryUpdated?: (entry: LibraryEntry) => void;
-  onEntryDeleted?: (entryId: string) => void;
+  onEdit: (entry: LibraryEntry) => void;
+  onAdd: () => void;
 };
 
-export default function CollectionGrid({ entries, loading, showFilters = true, onEntryUpdated, onEntryDeleted }: Props) {
+export default function CollectionGrid({ entries, onEdit, onAdd }: Props) {
   const [kindFilter, setKindFilter] = useState<MediaKind | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = useState<LibraryStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState<"ALL" | "PUBLIC" | "PRIVATE">("ALL");
   const [sort, setSort] = useState<"RECENT" | "TITLE" | "RATING">("RECENT");
 
+  const counts = useMemo(() => {
+    const byStatus = new Map<LibraryStatus, number>();
+    for (const entry of entries) byStatus.set(entry.status, (byStatus.get(entry.status) ?? 0) + 1);
+    return byStatus;
+  }, [entries]);
+
   const filtered = useMemo(() => {
-    const matching = entries.filter((entry) => {
-      const matchKind = kindFilter === "ALL" || entry.kind === kindFilter;
-      const matchStatus = statusFilter === "ALL" || entry.status === statusFilter;
-      const matchSearch = !search || entry.title.toLowerCase().includes(search.toLowerCase());
-      const matchVisibility = visibility === "ALL" || (visibility === "PRIVATE" ? entry.privateEntry : !entry.privateEntry);
-      return matchKind && matchStatus && matchSearch && matchVisibility;
-    });
-    return matching.toSorted((a, b) => {
-      if (sort === "TITLE") return a.title.localeCompare(b.title);
-      if (sort === "RATING") return (b.rating ?? -1) - (a.rating ?? -1);
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-    });
+    const wanted = search.trim().toLowerCase();
+    return entries
+      .filter((entry) =>
+        (kindFilter === "ALL" || entry.kind === kindFilter) &&
+        (statusFilter === "ALL" || entry.status === statusFilter) &&
+        (!wanted || entry.title.toLowerCase().includes(wanted)) &&
+        (visibility === "ALL" || entry.privateEntry === (visibility === "PRIVATE")))
+      .toSorted((a, b) => {
+        if (sort === "TITLE") return a.title.localeCompare(b.title);
+        if (sort === "RATING") return (b.rating ?? -1) - (a.rating ?? -1);
+        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      });
   }, [entries, kindFilter, statusFilter, search, visibility, sort]);
 
-  if (loading) {
-    return (
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-        {Array.from({ length: 10 }).map((_, i) => (
-          <CollectionCardSkeleton key={i} />
-        ))}
-      </div>
-    );
+  function clearFilters() {
+    setKindFilter("ALL");
+    setStatusFilter("ALL");
+    setSearch("");
+    setVisibility("ALL");
   }
 
+  if (entries.length === 0) {
+    return <EmptyState title="Your library is empty" description="Search for a movie, show, game or book to add your first title." action={<button type="button" className="btn" onClick={onAdd}>Add your first title</button>} />;
+  }
+
+  // Paused and dropped stay out of the way until something uses them.
+  const tabs = STATUSES.filter((status) => counts.has(status) || status === statusFilter || (status !== "PAUSED" && status !== "DROPPED"));
+
   return (
-    <div className="space-y-4">
-      {showFilters && (
-        <div className="flex flex-wrap items-center gap-2">
-          {FILTERS.map((f) => (
+    <div>
+      <div className="no-scrollbar -mx-4 mb-3 flex gap-5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-1" role="group" aria-label="Filter by status">
+        <button type="button" className="tab" aria-pressed={statusFilter === "ALL"} onClick={() => setStatusFilter("ALL")}>All <span className="tabular-nums">{entries.length}</span></button>
+        {tabs.map((status) => (
+          <button key={status} type="button" className="tab" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)}>
+            {STATUS_LABEL[status]} <span className="tabular-nums">{counts.get(status) ?? 0}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-4 gap-2 sm:flex sm:w-auto" role="group" aria-label="Filter by type">
+          {KINDS.map((kind) => (
             <button
-              key={f.value}
-              onClick={() => setKindFilter(f.value)}
-              aria-pressed={kindFilter === f.value}
-              className={`rounded-full px-3.5 py-2 text-sm font-semibold transition-all ${
-                kindFilter === f.value
-                  ? "bg-ink text-paper"
-                  : "border border-ink/15 bg-bg-surface text-text-secondary hover:border-ink hover:text-text-primary"
-              }`}
+              key={kind}
+              type="button"
+              aria-pressed={kindFilter === kind}
+              onClick={() => setKindFilter(kindFilter === kind ? "ALL" : kind)}
+              className={`kind-${kind} inline-flex min-h-11 items-center justify-center gap-2 rounded-md font-semibold sm:px-3.5 ${kindFilter === kind ? "bg-(--kind) text-(--on-kind)" : "bg-surface hover:bg-sunken"}`}
             >
-              {f.label}
+              <span className={`size-3 rounded-[3px] max-sm:hidden ${kindFilter === kind ? "bg-(--on-kind)" : "bg-(--kind)"}`} aria-hidden="true" />
+              {KIND_PLURAL[kind]}
             </button>
           ))}
-          <select
-            className="input !w-auto"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as LibraryStatus | "ALL")}
-            aria-label="Filter by library status"
-          >
-            {STATUS_FILTERS.map((filter) => (
-              <option key={filter.value} value={filter.value}>{filter.label}</option>
-            ))}
-          </select>
-          <select className="input !w-auto" value={visibility} onChange={(event) => setVisibility(event.target.value as typeof visibility)} aria-label="Filter by privacy">
-            <option value="ALL">Any privacy</option>
-            <option value="PUBLIC">Shared</option>
-            <option value="PRIVATE">Private</option>
-          </select>
-          <select className="input !w-auto" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} aria-label="Sort library">
-            <option value="RECENT">Recently updated</option>
-            <option value="TITLE">Title</option>
-            <option value="RATING">Highest rated</option>
-          </select>
-          <input
-            className="input ml-auto min-w-[160px] flex-1 sm:!w-56 sm:flex-none"
-            placeholder="Filter your library"
-            aria-label="Filter your library by title"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
         </div>
-      )}
+        <input className="input min-w-0 flex-1 basis-full sm:basis-40" type="search" placeholder="Find in library" aria-label="Filter your library by title" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <select className="input min-w-0 flex-1 sm:!w-auto sm:flex-none" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} aria-label="Sort library">
+          <option value="RECENT">Recently updated</option>
+          <option value="TITLE">Title</option>
+          <option value="RATING">Highest rated</option>
+        </select>
+        <select className="input min-w-0 flex-1 sm:!w-auto sm:flex-none" value={visibility} onChange={(event) => setVisibility(event.target.value as typeof visibility)} aria-label="Filter by privacy">
+          <option value="ALL">Any privacy</option>
+          <option value="PUBLIC">Shared</option>
+          <option value="PRIVATE">Private</option>
+        </select>
+      </div>
 
       {filtered.length === 0 ? (
-        <EmptyState
-          icon="✨"
-          title="No media found"
-          description={entries.length === 0 ? "Start tracking by adding your first media." : "Try a different filter."}
-        />
+        <EmptyState title="No titles match" description="Try a different filter." action={<button type="button" className="btn-outline" onClick={clearFilters}>Clear filters</button>} />
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-          {filtered.map((entry) => (
-            <MediaCard
-              key={entry.id}
-              entry={entry}
-              onEntryUpdated={onEntryUpdated}
-              onEntryDeleted={onEntryDeleted}
-            />
-          ))}
+        <div className="card-grid">
+          {filtered.map((entry) => <LibraryCard key={entry.id} entry={entry} onEdit={() => onEdit(entry)} />)}
         </div>
       )}
     </div>

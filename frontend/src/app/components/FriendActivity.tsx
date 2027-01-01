@@ -1,74 +1,39 @@
-"use client";
-
-import { StarsDisplay } from "./StarRating";
-import { FeedItemSkeleton } from "./LoadingSkeleton";
-import EmptyState from "./EmptyState";
 import Link from "next/link";
+import Cover from "./Cover";
+import EmptyState from "./EmptyState";
+import { Score } from "./StarRating";
+import { timeAgo } from "@/lib/media";
 import type { FeedItem } from "@/types";
-import Image from "next/image";
 
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
-
-type Props = {
-  items: FeedItem[];
-  loading: boolean;
-  maxItems?: number;
-};
-
-export default function FriendActivity({ items, loading, maxItems = 6 }: Props) {
-  if (loading) {
-    return (
-      <div className="space-y-3">
-        <FeedItemSkeleton />
-        <FeedItemSkeleton />
-        <FeedItemSkeleton />
-      </div>
-    );
-  }
-
+export default function FriendActivity({ items, maxItems = 5 }: { items: FeedItem[]; maxItems?: number }) {
   if (items.length === 0) {
     return (
       <EmptyState
-        icon="👥"
-        title="No activity yet"
-        description="Add friends to see what they're watching."
-        action={<Link href="/friends" className="btn text-sm">Find friends</Link>}
+        title="No reviews yet"
+        description="When friends rate a title, you’ll see what they said here."
+        action={<Link href="/friends" className="btn-outline">Find friends</Link>}
       />
     );
   }
 
   return (
-    <div className="space-y-1">
-      {items.slice(0, maxItems).map((it) => (
-        <div key={it.reviewId} className="flex gap-3 rounded-xl p-2.5 transition-colors hover:bg-bg-hover/60">
-          {it.posterUrl ? (
-            <div className="relative h-14 w-10 flex-none overflow-hidden rounded-lg">
-              <Image src={it.posterUrl} alt="" fill sizes="40px" className="object-cover" />
-            </div>
-          ) : (
-            <div className="w-8 h-12 bg-bg-hover rounded-md flex-none flex items-center justify-center text-text-tertiary text-xs">🎬</div>
-          )}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <Link href={`/profile/${it.authorId}`} className="truncate text-sm font-semibold text-text-primary hover:text-accent">{it.author}</Link>
-              <span className="text-xs text-text-tertiary">{timeAgo(it.createdAt)}</span>
-            </div>
-            <div className="flex items-center gap-2 mt-0.5">
-              <Link href={`/media/${it.mediaId}`} className="truncate text-sm text-text-secondary hover:text-accent">{it.title}</Link>
-              {it.rating != null && <StarsDisplay value={it.rating} small />}
-            </div>
+    <ul className="grid gap-x-8 gap-y-5 md:grid-cols-3 md:max-xl:gap-x-6 xl:grid-cols-1">
+      {items.slice(0, maxItems).map((item, index) => (
+        <li key={item.reviewId} className={`flex gap-3.5 ${index > 2 ? "max-xl:hidden" : ""} ${index > 1 ? "max-md:hidden" : ""}`}>
+          <Link href={`/media/${item.mediaId}`} tabIndex={-1} aria-hidden="true" className="relative h-[5.5rem] w-[3.75rem] flex-none overflow-hidden rounded-[5px]">
+            <Cover src={item.posterUrl} sizes="60px" />
+          </Link>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <Link href={`/profile/${item.authorId}`} className="font-bold hover:underline">{item.author}</Link>
+              {item.rating != null && <Score value={item.rating} />}
+              <span className="text-sm text-ink-3">{timeAgo(item.createdAt)}</span>
+            </p>
+            <p><Link href={`/media/${item.mediaId}`} className="font-semibold text-ink-2 hover:underline">{item.title}</Link></p>
+            {item.body && <p className="mt-0.5 line-clamp-2 text-ink-2">{item.body}</p>}
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

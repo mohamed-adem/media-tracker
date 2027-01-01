@@ -1,26 +1,37 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { apiFetch } from "@/lib/api";
-import { DEMO_EMAIL } from "@/lib/auth";
+import { apiFetch, patchJSON } from "@/lib/api";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { useQuickAdd } from "@/app/components/QuickAddProvider";
-import { StatCardSkeleton } from "@/app/components/LoadingSkeleton";
+import { CardGridSkeleton, NowSkeleton, RowsSkeleton } from "@/app/components/LoadingSkeleton";
 import CollectionGrid from "@/app/components/CollectionGrid";
+import Cover from "@/app/components/Cover";
+import EntryEditor from "@/app/components/EntryEditor";
 import FriendActivity from "@/app/components/FriendActivity";
-import type { Me, LibraryEntry, FeedItem } from "@/types";
+import LoadError from "@/app/components/LoadError";
+import NowPanel from "@/app/components/NowPanel";
+import ProgressControls from "@/app/components/ProgressControls";
+import { plural } from "@/lib/media";
+import type { LibraryEntry, FeedItem } from "@/types";
 
-export default function DashboardPage() {
+const NOW_LIMIT = 3;
+const newestFirst = (a: LibraryEntry, b: LibraryEntry) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+
+export default function LibraryPage() {
   const { authed, loading: authLoading } = useRequireAuth();
   const quickAdd = useQuickAdd();
 
-  const [me, setMe] = useState<Me | null>(null);
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
   const [feed, setFeed] = useState<FeedItem[] | null>(null);
   const [feedFailed, setFeedFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [showAllNow, setShowAllNow] = useState(false);
+  // Keeps panels where they are while someone updates them, instead of jumping to the front.
+  const [nowOrder, setNowOrder] = useState<string[]>([]);
 
   useEffect(() => {
     if (!quickAdd) return;
@@ -32,139 +43,133 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!authed) return;
     let active = true;
-    setErr(null);
+    setFailed(false);
     setLoading(true);
     setFeed(null);
     setFeedFailed(false);
 
-    apiFetch<Me>("/api/users/me")
-      .then(user => { if (active) setMe(user); })
-      .catch(() => { if (active) setMe(null); });
-
     apiFetch<LibraryEntry[]>("/api/library")
-      .then(library => {
+      .then((library) => {
         if (!active) return;
         setEntries(library);
+        setNowOrder(library.filter((entry) => entry.status === "IN_PROGRESS").sort(newestFirst).map((entry) => entry.id));
         setLoading(false);
       })
-      .catch(() => {
-        if (active) setErr("We couldn’t load your library.");
-      });
+      .catch(() => { if (active) setFailed(true); });
 
     apiFetch<FeedItem[]>("/api/feed")
-      .then(items => { if (active) setFeed(items); })
+      .then((items) => { if (active) setFeed(items); })
       .catch(() => { if (active) setFeedFailed(true); });
 
     return () => { active = false; };
   }, [authed, attempt]);
 
-  const stats = useMemo(() => {
-    const counts = { MOVIE: 0, SHOW: 0, GAME: 0, BOOK: 0 };
-    let totalRating = 0;
+  const now = useMemo(() => {
+    const place = (entry: LibraryEntry) => nowOrder.indexOf(entry.id); // new titles are -1, so they come first
+    return entries.filter((entry) => entry.status === "IN_PROGRESS").sort((a, b) => place(a) - place(b));
+  }, [entries, nowOrder]);
+  const planned = useMemo(() => entries.filter((entry) => entry.status === "PLANNED").sort(newestFirst), [entries]);
+  const editing = entries.find((entry) => entry.id === editingId);
 
-    let ratedCount = 0;
-    for (const entry of entries) {
-      if (entry.kind in counts) {
-        counts[entry.kind] += 1;
-      }
-      if (entry.rating != null) {
-        totalRating += entry.rating;
-        ratedCount += 1;
-      }
-    }
-
-    return {
-      total: entries.length,
-      avg: ratedCount ? (totalRating / ratedCount).toFixed(1) : "-",
-      movies: counts.MOVIE,
-      shows: counts.SHOW,
-      games: counts.GAME,
-      books: counts.BOOK,
-    };
-  }, [entries]);
+  function replaceEntry(updated: LibraryEntry) {
+    setEntries((previous) => previous.map((entry) => entry.id === updated.id ? updated : entry));
+  }
 
   if (authLoading) return <p role="status">Checking your session…</p>;
-  if (err) return (
-    <div className="card space-y-4">
-      <p role="alert">{err}</p>
-      <button className="btn-outline" onClick={() => setAttempt(n => n + 1)}>Try again</button>
-    </div>
+  if (failed) return (
+    <>
+      <h1 className="heading mb-4">Library</h1>
+      <LoadError message="We couldn’t load your library." onRetry={() => setAttempt((n) => n + 1)} />
+    </>
   );
 
   return (
-    <div className="space-y-8 animate-fade-in-up">
-      <section className="card-dark relative overflow-hidden">
-        <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full border border-white/10" />
-        <div className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-accent/90" />
-        <div className="relative grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#f58b76]">{me?.email.toLowerCase() === DEMO_EMAIL ? "Demo library" : "Collection overview"}</p>
-            <h1 className="mt-4 max-w-2xl font-serif text-4xl leading-tight sm:text-5xl">
-              {me ? `Welcome back, ${me.displayName}.` : "Your library"}
-            </h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-paper/60">Track what you want to start, what you’re working through, and what you finished.</p>
-          </div>
-          <button className="btn !bg-paper !text-ink !shadow-none hover:!bg-accent hover:!text-white" onClick={() => quickAdd?.openQuickAdd("MOVIE")}>
-            Add something new
-          </button>
-        </div>
+    <>
+      <h1 className="sr-only">Library</h1>
 
-        <div className="relative mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-white/10 sm:grid-cols-3 lg:grid-cols-6">
-          {loading ? Array.from({ length: 6 }).map((_, i) => <StatCardSkeleton key={i} />) : (
-            <>
-              <StatCard label="Total" value={stats.total.toString()} />
-              <StatCard label="Average" value={stats.avg} />
-              <StatCard label="Films" value={stats.movies.toString()} />
-              <StatCard label="Shows" value={stats.shows.toString()} />
-              <StatCard label="Games" value={stats.games.toString()} />
-              <StatCard label="Books" value={stats.books.toString()} />
-            </>
-          )}
-        </div>
-      </section>
-
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <section className="space-y-5">
-          <div className="rule-title">
-            <div>
-              <p className="eyebrow">Library</p>
-              <h2 className="mt-1 font-serif text-3xl">Recently updated</h2>
-            </div>
-            <span role="status" className="text-sm text-text-tertiary">
-              {loading ? "Loading library…" : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}
-            </span>
+      {loading ? (
+        <section className="mb-10"><h2 className="heading mb-4">In progress</h2><NowSkeleton /></section>
+      ) : now.length > 0 ? (
+        <section className="mb-10" aria-labelledby="now-heading">
+          <div className="mb-4 flex items-baseline justify-between gap-4">
+            <h2 id="now-heading" className="heading">In progress</h2>
+            {now.length > NOW_LIMIT && (
+              <button type="button" className="link" aria-expanded={showAllNow} onClick={() => setShowAllNow((value) => !value)}>{showAllNow ? "Show fewer" : `Show all ${now.length}`}</button>
+            )}
           </div>
-          <CollectionGrid
-            entries={entries}
-            loading={loading}
-            onEntryUpdated={(updated) => setEntries((previous) => previous.map((entry) => entry.id === updated.id ? updated : entry))}
-            onEntryDeleted={(entryId) => setEntries((previous) => previous.filter((entry) => entry.id !== entryId))}
-          />
+          <div className={`grid gap-4 ${now.length === 1 ? "xl:max-w-3xl" : now.length === 2 ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-[1.16fr_1fr_1fr] md:max-xl:[&>:first-child:nth-last-child(3)]:col-span-2"}`}>
+            {(showAllNow ? now : now.slice(0, NOW_LIMIT)).map((entry, index) => (
+              <NowPanel key={entry.id} entry={entry} lead={index === 0}>
+                <ProgressControls entry={entry} onUpdated={replaceEntry} onFinished={(updated) => { replaceEntry(updated); setEditingId(updated.id); }} />
+              </NowPanel>
+            ))}
+          </div>
+        </section>
+      ) : planned.length > 0 ? (
+        <StartNext entries={planned.slice(0, 3)} onStarted={replaceEntry} />
+      ) : null}
+
+      <div className="grid items-start gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_23rem]">
+        <section className="min-w-0 xl:col-start-2" aria-labelledby="friends-heading">
+          <h2 id="friends-heading" className="heading mb-4">From friends</h2>
+          {feedFailed ? (
+            <p role="status" className="text-ink-2">Friend activity is temporarily unavailable.</p>
+          ) : feed === null ? <RowsSkeleton rows={4} /> : <FriendActivity items={feed} />}
         </section>
 
-        <aside className="card space-y-4 xl:sticky xl:top-24">
-          <div className="rule-title">
-            <div>
-              <p className="eyebrow">From friends</p>
-              <h2 className="mt-1 font-serif text-2xl">Activity</h2>
-            </div>
+        <section className="min-w-0 xl:col-start-1 xl:row-start-1" aria-labelledby="library-heading">
+          <div className="mb-1 flex items-baseline justify-between gap-4">
+            <h2 id="library-heading" className="heading">Your library</h2>
+            <span role="status" className="text-ink-2">{loading ? "Loading library…" : plural(entries.length, "entry", "entries")}</span>
           </div>
-          {feedFailed ? (
-            <p role="status" className="text-sm text-text-secondary">Friend activity is temporarily unavailable.</p>
-          ) : (
-            <FriendActivity items={feed ?? []} loading={feed === null} maxItems={6} />
+          {loading ? <div className="mt-5"><CardGridSkeleton /></div> : (
+            <CollectionGrid entries={entries} onEdit={(entry) => setEditingId(entry.id)} onAdd={() => quickAdd?.openQuickAdd("MOVIE")} />
           )}
-        </aside>
+        </section>
       </div>
-    </div>
+
+      {editing && (
+        <EntryEditor
+          entry={editing}
+          onClose={() => setEditingId(null)}
+          onUpdated={replaceEntry}
+          onDeleted={(entryId) => setEntries((previous) => previous.filter((entry) => entry.id !== entryId))}
+        />
+      )}
+    </>
   );
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
+/** With nothing in progress, the same space offers the titles someone already meant to start. */
+function StartNext({ entries, onStarted }: { entries: LibraryEntry[]; onStarted: (entry: LibraryEntry) => void }) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start(entry: LibraryEntry) {
+    setBusyId(entry.id);
+    setError(null);
+    try {
+      onStarted(await patchJSON<LibraryEntry>(`/api/library/${entry.id}`, { status: "IN_PROGRESS" }));
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : "Could not start this title");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
-    <div className="bg-ink/80 p-4">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-paper/65">{label}</div>
-      <div className="mt-1 font-serif text-3xl text-paper">{value}</div>
-    </div>
+    <section className="mb-10" aria-labelledby="start-heading">
+      <h2 id="start-heading" className="heading mb-4">Ready to start something?</h2>
+      <ul className="grid gap-4 md:grid-cols-3">
+        {entries.map((entry) => (
+          <li key={entry.id} className={`ink-field kind-${entry.kind} flex items-center gap-4 rounded-[10px] pr-4`}>
+            <span className="relative h-28 w-[4.75rem] flex-none"><Cover src={entry.posterUrl} kind={entry.kind} sizes="76px" /></span>
+            <span className="line-clamp-2 min-w-0 flex-1 text-lg font-bold leading-tight">{entry.title}</span>
+            <button type="button" className="btn-on-ink" disabled={busyId !== null} onClick={() => void start(entry)} aria-label={`Start ${entry.title}`}>{busyId === entry.id ? "Starting…" : "Start"}</button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert" className="error-note mt-3">{error}</p>}
+    </section>
   );
 }

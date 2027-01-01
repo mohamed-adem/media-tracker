@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import EmptyState from "@/app/components/EmptyState";
 import LoadError from "@/app/components/LoadError";
+import { RowsSkeleton } from "@/app/components/LoadingSkeleton";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { apiFetch } from "@/lib/api";
+import { timeAgo } from "@/lib/media";
 import type { NotificationItem, NotificationSummary } from "@/types";
 
 export default function NotificationsPage() {
@@ -60,27 +62,28 @@ export default function NotificationsPage() {
   if (authLoading) return null;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 animate-fade-in-up">
-      <div className="rule-title">
-        <div><p className="eyebrow">Updates</p><h1 className="mt-1 font-serif text-4xl">Inbox</h1></div>
-        {summary && summary.unreadCount > 0 ? <button className="btn-outline" onClick={markAllRead} disabled={markingAll}>{markingAll ? "Saving…" : "Mark all read"}</button> : null}
+    <div className="max-w-3xl">
+      <div className="mb-5 flex min-h-11 items-center justify-between gap-4">
+        <h1 className="heading">Inbox</h1>
+        {summary && summary.unreadCount > 0 && <button type="button" className="btn-outline" onClick={markAllRead} disabled={markingAll}>{markingAll ? "Saving…" : "Mark all read"}</button>}
       </div>
-      {error ? <div role="alert" className="rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger">{error}</div> : null}
+      {error && <p role="alert" className="error-note mb-4">{error}</p>}
       {loadFailed ? (
         <LoadError message="We couldn’t load your inbox." onRetry={() => setAttempt((n) => n + 1)} />
-      ) : !summary ? <p className="text-sm text-text-tertiary">Loading notifications…</p> : summary.notifications.length === 0 ? (
-        <EmptyState icon="◌" title="Nothing new" description="Friend requests and social updates will appear here." />
+      ) : !summary ? <><p role="status" className="sr-only">Loading notifications…</p><RowsSkeleton /></> : summary.notifications.length === 0 ? (
+        <EmptyState title="Nothing new" description="Friend requests and replies to yours will appear here." />
       ) : (
-        <div className="space-y-3">
+        <ul className="panel divide-y overflow-hidden">
           {summary.notifications.map((item) => (
-            <Link key={item.id} href={item.targetPath ?? "/notifications"} onClick={() => void markRead(item)} className={`block rounded-2xl border p-5 transition hover:-translate-y-0.5 ${item.readAt ? "border-ink/10 bg-bg-surface" : "border-accent/35 bg-accent-muted"}`}>
-              <div className="flex items-start justify-between gap-4">
-                <div><p className="font-semibold text-text-primary">{item.message}</p><p className="mt-1 text-xs text-text-tertiary">{new Date(item.createdAt).toLocaleString()}</p></div>
-                {!item.readAt ? <span className="mt-1 h-2.5 w-2.5 flex-none rounded-full bg-accent" aria-label="Unread" /> : null}
-              </div>
-            </Link>
+            <li key={item.id}>
+              <Link href={item.targetPath ?? "/notifications"} onClick={() => void markRead(item)} className="flex min-h-16 items-center gap-4 px-4 py-3 -outline-offset-4 hover:bg-sunken sm:px-5">
+                <span className="w-3 flex-none">{!item.readAt && <span role="img" aria-label="Unread" className="block size-3 rounded-full bg-ink" />}</span>
+                <span className={`min-w-0 flex-1 ${item.readAt ? "text-ink-2" : "font-bold"}`}>{item.message}</span>
+                <time dateTime={item.createdAt} className="flex-none text-sm text-ink-3">{timeAgo(item.createdAt)}</time>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

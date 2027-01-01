@@ -1,13 +1,17 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import Cover from "@/app/components/Cover";
 import EmptyState from "@/app/components/EmptyState";
+import Icon from "@/app/components/Icon";
+import KindTag from "@/app/components/KindTag";
 import LoadError from "@/app/components/LoadError";
 import MediaSearchBox from "@/app/components/MediaSearchBox";
+import Sheet from "@/app/components/Sheet";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { apiFetch } from "@/lib/api";
+import { KINDS, KIND_PLURAL, plural } from "@/lib/media";
 import type { MediaKind, MediaList, MediaListItem, SearchItem } from "@/types";
 
 export default function ListsPage() {
@@ -22,6 +26,7 @@ export default function ListsPage() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editing, setEditing] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [kind, setKind] = useState<MediaKind | "ALL">("ALL");
   const [busy, setBusy] = useState(false);
   const [itemBusy, setItemBusy] = useState<string | null>(null);
@@ -51,6 +56,7 @@ export default function ListsPage() {
     if (!selected) return;
     setEditName(selected.name);
     setEditDescription(selected.description ?? "");
+    setError(null);
     setEditing(true);
   }
 
@@ -72,6 +78,7 @@ export default function ListsPage() {
       setName("");
       setDescription("");
       setPrivateList(true);
+      setCreating(false);
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : "Could not create list");
     } finally {
@@ -129,7 +136,7 @@ export default function ListsPage() {
   }
 
   async function saveNote(itemId: string, note: string) {
-    if (!selected) return;
+    if (!selected) return false;
     setItemBusy(itemId);
     setError(null);
     try {
@@ -138,8 +145,10 @@ export default function ListsPage() {
         body: JSON.stringify({ note }),
       });
       replaceList(updated);
+      return true;
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : "Could not save this note");
+      return false;
     } finally {
       setItemBusy(null);
     }
@@ -201,107 +210,157 @@ export default function ListsPage() {
 
   if (authLoading) return null;
 
-  return (
-    <div className="space-y-8 animate-fade-in-up">
-      <section className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="card-dark">
-          <p className="eyebrow !text-[#f58b76]">Lists</p>
-          <h1 className="mt-3 font-serif text-4xl sm:text-5xl">Keep related titles together.</h1>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-paper/65">Make a weekend watchlist, a reading list, or a shortlist of games to play next.</p>
-        </div>
-        <form className="card space-y-3" onSubmit={createList}>
-          <h2 className="font-serif text-2xl">Create a list</h2>
-          <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Name<input className="input mt-1" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
-          <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Description<textarea className="input mt-1 min-h-20" maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-          <label className="flex items-center gap-2 text-sm text-text-secondary"><input type="checkbox" checked={privateList} onChange={(event) => setPrivateList(event.target.checked)} /> Keep this list private</label>
-          <button className="btn !w-full" disabled={busy || loadState !== "ready"}>{busy ? "Creating…" : "Create list"}</button>
-        </form>
-      </section>
+  const sheetOpen = creating || editing;
+  const startCreating = () => { setError(null); setCreating(true); };
 
-      {error ? <div className="rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger" role="alert">{error}</div> : null}
+  return (
+    <>
+      <div className="mb-5 flex min-h-11 items-center justify-between gap-4">
+        <h1 className="heading">Lists</h1>
+        {loadState === "ready" && lists.length > 0 && <button type="button" className="btn" onClick={startCreating}>New list</button>}
+      </div>
+
+      {error && !sheetOpen && <p className="error-note mb-4" role="alert">{error}</p>}
       {loadState === "failed" ? (
         <LoadError message="We couldn’t load your lists." onRetry={() => setAttempt((n) => n + 1)} />
       ) : loadState === "loading" ? (
-        <p role="status" className="text-sm text-text-tertiary">Loading lists…</p>
-      ) : lists.length === 0 ? <EmptyState icon="☷" title="No lists yet" description="Create a list for titles you want to keep together." /> : (
-        <section className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-          <nav className="card space-y-2" aria-label="Your lists">
+        <>
+          <p role="status" className="sr-only">Loading lists…</p>
+          <div className="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]" aria-hidden="true"><div className="skeleton h-24 lg:h-64" /><div className="skeleton h-96" /></div>
+        </>
+      ) : lists.length === 0 ? (
+        <EmptyState title="No lists yet" description="Keep related titles together: a weekend watchlist, a reading order, or games to play next." action={<button type="button" className="btn" onClick={startCreating}>Create your first list</button>} />
+      ) : (
+        <div className="grid items-start gap-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-12">
+          <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 pt-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:overflow-visible lg:p-0" aria-label="Your lists">
             {lists.map((list) => (
-              <button key={list.id} onClick={() => selectList(list.id)} className={`w-full rounded-xl px-4 py-3 text-left transition ${selectedId === list.id ? "bg-ink text-paper" : "hover:bg-bg-hover"}`}>
-                <span className="block font-semibold">{list.name}</span>
-                <span className={`text-xs ${selectedId === list.id ? "text-paper/60" : "text-text-tertiary"}`}>{list.items.length} {list.items.length === 1 ? "item" : "items"} · {list.privateList ? "Private" : "Shared"}</span>
+              <button key={list.id} type="button" aria-current={selectedId === list.id ? "true" : undefined} onClick={() => selectList(list.id)} className={`flex w-64 flex-none items-center gap-3 rounded-[10px] p-2.5 text-left lg:w-full ${selectedId === list.id ? "bg-ink text-white" : "bg-surface hover:bg-sunken"}`}>
+                <span aria-hidden="true" className="grid h-14 w-[4.5rem] flex-none grid-cols-2 overflow-hidden rounded-md bg-sunken">
+                  {list.items.slice(0, 2).map((item) => <span key={item.id} className="relative"><Cover src={item.posterUrl} kind={item.kind} sizes="36px" /></span>)}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-bold">{list.name}</span>
+                  <span className={`text-[0.9375rem] ${selectedId === list.id ? "text-white/85" : "text-ink-2"}`}>{plural(list.items.length, "item", "items")} · {list.privateList ? "Private" : "Shared"}</span>
+                </span>
               </button>
             ))}
           </nav>
 
-          {selected ? <div className="space-y-5">
-            {editing ? (
-              <form className="card space-y-3" onSubmit={saveListDetails}>
-                <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Name<input className="input mt-1" required maxLength={80} value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
-                <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Description<textarea className="input mt-1 min-h-20" maxLength={500} value={editDescription} onChange={(event) => setEditDescription(event.target.value)} /></label>
-                <div className="flex justify-end gap-2"><button className="btn-ghost" type="button" onClick={() => setEditing(false)}>Cancel</button><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
-              </form>
-            ) : (
-              <div className="rule-title">
-                <div><p className="eyebrow">{selected.privateList ? "Private list" : "Shared list"}</p><h2 className="mt-1 font-serif text-3xl">{selected.name}</h2>{selected.description ? <p className="mt-2 text-sm text-text-secondary">{selected.description}</p> : null}</div>
-                <div className="flex flex-wrap gap-2"><button className="btn-outline" onClick={startEditing}>Edit</button><button className="btn-outline" onClick={togglePrivacy} disabled={busy}>Make {selected.privateList ? "shared" : "private"}</button><button className="btn-danger" onClick={deleteList} disabled={busy}>Delete</button></div>
+          {selected && (
+            <section className="min-w-0">
+              <h2 className="break-words text-3xl sm:text-4xl">{selected.name}</h2>
+              {selected.description && <p className="mt-2 max-w-[65ch] text-lg text-ink-2">{selected.description}</p>}
+              <div className="-ml-3 mt-2 flex flex-wrap">
+                <button type="button" className="btn-quiet" onClick={startEditing}>Edit</button>
+                <button type="button" className="btn-quiet" onClick={togglePrivacy} disabled={busy}>Make {selected.privateList ? "shared" : "private"}</button>
+                <button type="button" className="btn-danger" onClick={deleteList} disabled={busy}>Delete</button>
               </div>
-            )}
 
-            <div className="card space-y-3">
-              <p className="text-sm font-semibold">Add a title</p>
-              <div className="flex flex-wrap gap-2">
-                <select className="input !w-auto" value={kind} onChange={(event) => setKind(event.target.value as MediaKind | "ALL")} aria-label="Media type to search"><option value="ALL">All media</option><option value="MOVIE">Movies</option><option value="SHOW">Shows</option><option value="GAME">Games</option><option value="BOOK">Books</option></select>
-                <div className="min-w-64 flex-1"><MediaSearchBox kind={kind} onPick={addItem} placeholder={`Add to ${selected.name}…`} /></div>
+              <div className="mb-6 mt-4 grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-2">
+                <select className="input" value={kind} onChange={(event) => setKind(event.target.value as MediaKind | "ALL")} aria-label="Media type to search">
+                  <option value="ALL">All types</option>
+                  {KINDS.map((value) => <option key={value} value={value}>{KIND_PLURAL[value]}</option>)}
+                </select>
+                <MediaSearchBox key={selected.id} kind={kind} onPick={addItem} placeholder="Search to add a title" />
               </div>
-            </div>
 
-            {selected.items.length === 0 ? <EmptyState icon="＋" title="This list is empty" description="Search above to add its first movie, show, game, or book." /> : (
-              <div className="grid gap-3 xl:grid-cols-2">
-                {selected.items.map((item, index) => (
-                  <ListItemCard key={item.id} item={item} index={index} count={selected.items.length} busy={itemBusy === item.id} onMove={moveItem} onSaveNote={saveNote} onRemove={removeItem} />
-                ))}
-              </div>
-            )}
-          </div> : null}
-        </section>
+              {selected.items.length === 0 ? <EmptyState title="This list is empty" description="Search above to add its first movie, show, game or book." /> : (
+                <ol className="space-y-3">
+                  {selected.items.map((item, index) => (
+                    <ListItemRow key={item.id} item={item} index={index} count={selected.items.length} busy={itemBusy === item.id} onMove={moveItem} onSaveNote={saveNote} onRemove={removeItem} />
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+        </div>
       )}
-    </div>
+
+      {creating && (
+        <Sheet title="New list" onClose={() => setCreating(false)}>
+          <form className="space-y-5" onSubmit={createList}>
+            <ListFields name={name} setName={setName} description={description} setDescription={setDescription} />
+            <label className="check"><input type="checkbox" checked={privateList} onChange={(event) => setPrivateList(event.target.checked)} />Keep this list private</label>
+            {error && <p className="error-note" role="alert">{error}</p>}
+            <button className="btn w-full" disabled={busy}>{busy ? "Creating…" : "Create list"}</button>
+          </form>
+        </Sheet>
+      )}
+
+      {editing && selected && (
+        <Sheet title="Edit list" onClose={() => setEditing(false)}>
+          <form className="space-y-5" onSubmit={saveListDetails}>
+            <ListFields name={editName} setName={setEditName} description={editDescription} setDescription={setEditDescription} />
+            {error && <p className="error-note" role="alert">{error}</p>}
+            <button className="btn w-full" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
+          </form>
+        </Sheet>
+      )}
+    </>
   );
 }
 
-function ListItemCard({ item, index, count, busy, onMove, onSaveNote, onRemove }: {
+function ListFields({ name, setName, description, setDescription }: { name: string; setName: (value: string) => void; description: string; setDescription: (value: string) => void }) {
+  return (
+    <>
+      <label className="field">Name<input className="input mt-1.5 font-normal" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label className="field">Description<textarea className="input mt-1.5 min-h-24 font-normal" maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+    </>
+  );
+}
+
+function ListItemRow({ item, index, count, busy, onMove, onSaveNote, onRemove }: {
   item: MediaListItem;
   index: number;
   count: number;
   busy: boolean;
   onMove: (index: number, direction: -1 | 1) => Promise<void>;
-  onSaveNote: (itemId: string, note: string) => Promise<void>;
+  onSaveNote: (itemId: string, note: string) => Promise<boolean>;
   onRemove: (itemId: string) => Promise<void>;
 }) {
-  const [note, setNote] = useState(item.note ?? "");
-  useEffect(() => setNote(item.note ?? ""), [item.note]);
+  // Null while the note is only being read.
+  const [draft, setDraft] = useState<string | null>(null);
+
+  async function submitNote(event: React.FormEvent) {
+    event.preventDefault();
+    if (draft !== null && await onSaveNote(item.id, draft)) setDraft(null);
+  }
 
   return (
-    <article className="card !p-4">
-      <div className="flex gap-4">
-        <Link href={`/media/${item.mediaId}`} className="relative h-24 w-16 flex-none overflow-hidden rounded-xl bg-bg-hover" aria-label={`View ${item.title}`}>
-          {item.posterUrl ? <Image src={item.posterUrl} alt="" fill sizes="64px" className="object-cover" /> : <div className="flex h-full items-center justify-center text-2xl">{item.kind === "BOOK" ? "📚" : item.kind === "GAME" ? "🎮" : item.kind === "SHOW" ? "📺" : "🎬"}</div>}
-        </Link>
-        <div className="min-w-0 flex-1">
-          <p className="eyebrow">{item.kind}{item.year ? ` · ${item.year}` : ""}</p>
-          <h3 className="mt-1 truncate font-serif text-xl"><Link href={`/media/${item.mediaId}`} className="hover:text-accent">{item.title}</Link></h3>
-          <div className="mt-3 flex items-center gap-1">
-            <button className="btn-ghost !min-h-8 !px-2" type="button" disabled={busy || index === 0} onClick={() => void onMove(index, -1)} aria-label={`Move ${item.title} up`}>↑</button>
-            <button className="btn-ghost !min-h-8 !px-2" type="button" disabled={busy || index === count - 1} onClick={() => void onMove(index, 1)} aria-label={`Move ${item.title} down`}>↓</button>
-            <span className="ml-2 text-xs text-text-tertiary">Position {index + 1}</span>
+    <li className="panel flex gap-4 p-3">
+      <Link href={`/media/${item.mediaId}`} tabIndex={-1} aria-hidden="true" className="relative h-36 w-24 flex-none overflow-hidden rounded-md">
+        <Cover src={item.posterUrl} kind={item.kind} sizes="96px" />
+      </Link>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 pt-1">
+            <h3 className="mb-1.5 break-words text-lg leading-tight sm:text-xl"><Link href={`/media/${item.mediaId}`} className="hover:underline">{item.title}</Link></h3>
+            <KindTag kind={item.kind} year={item.year} />
+          </div>
+          <div className="flex flex-none">
+            <button className="icon-btn disabled:opacity-30" type="button" disabled={busy || index === 0} onClick={() => void onMove(index, -1)} aria-label={`Move ${item.title} up`}><Icon name="up" size={20} /></button>
+            <button className="icon-btn disabled:opacity-30" type="button" disabled={busy || index === count - 1} onClick={() => void onMove(index, 1)} aria-label={`Move ${item.title} down`}><Icon name="down" size={20} /></button>
           </div>
         </div>
+
+        {draft === null ? (
+          <>
+            {item.note && <p className="mt-2 max-w-[65ch]">{item.note}</p>}
+            <div className="-mb-1 -ml-3 mt-auto flex flex-wrap pt-1">
+              <button className="btn-quiet" type="button" onClick={() => setDraft(item.note ?? "")} aria-label={`${item.note ? "Edit" : "Add"} note for ${item.title}`}>{item.note ? "Edit note" : "Add note"}</button>
+              <button className="btn-danger" type="button" disabled={busy} onClick={() => void onRemove(item.id)} aria-label={`Remove ${item.title}`}>Remove</button>
+            </div>
+          </>
+        ) : (
+          <form className="mt-3 space-y-2" onSubmit={submitNote}>
+            <label className="field">Note<textarea autoFocus className="input mt-1.5 min-h-20 font-normal" maxLength={500} placeholder="Why is this on the list?" value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
+            <div className="flex gap-2">
+              <button className="btn" disabled={busy || draft === (item.note ?? "")}>{busy ? "Saving…" : "Save note"}</button>
+              <button className="btn-quiet" type="button" onClick={() => setDraft(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
       </div>
-      <form className="mt-4 space-y-2 border-t border-ink/10 pt-4" onSubmit={(event) => { event.preventDefault(); void onSaveNote(item.id, note); }}>
-        <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Note<textarea className="input mt-1 min-h-16 text-sm" maxLength={500} placeholder="Why is this on the list?" value={note} onChange={(event) => setNote(event.target.value)} /></label>
-        <div className="flex items-center justify-between gap-2"><button className="text-xs font-semibold text-danger" type="button" disabled={busy} onClick={() => void onRemove(item.id)}>Remove</button><button className="btn-outline !min-h-8 !px-3 !py-1 text-xs" disabled={busy || note === (item.note ?? "")}>{busy ? "Saving…" : "Save note"}</button></div>
-      </form>
-    </article>
+    </li>
   );
 }

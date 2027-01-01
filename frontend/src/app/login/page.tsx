@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AuthPanel from "@/app/components/AuthPanel";
 import DemoLogin from "@/app/components/DemoLogin";
 import { useEffect, useState } from "react";
 import { postJSON } from "@/lib/api";
@@ -39,79 +40,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-[68vh] items-stretch overflow-hidden rounded-[2rem] border border-ink/15 bg-bg-surface shadow-[0_24px_70px_rgba(49,42,32,0.12)] lg:grid-cols-2">
-      <div className="hidden bg-ink p-12 text-paper lg:flex lg:flex-col lg:justify-between">
-        <span className="eyebrow !text-[#f58b76]">Welcome back</span>
-        <div className="max-w-md">
-          <p className="font-serif text-4xl leading-tight">Pick up where you left off.</p>
-          <p className="mt-4 text-sm leading-6 text-paper/65">Your library, lists, reviews, and friend activity are tied to your account.</p>
-        </div>
-        <p className="text-sm text-paper/65">Movies · Shows · Games · Books</p>
+    <AuthPanel title="Log in" intro="Enter your email and password.">
+      <form onSubmit={submit} className="space-y-4">
+        <label className="field">
+          Email
+          <input className="input mt-1.5 font-normal" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <label className="field">
+          Password
+          <input className="input mt-1.5 font-normal" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        {err && <p role="alert" className="error-note">{err}</p>}
+        <button className="btn w-full" disabled={loading || demoPending} type="submit">{loading ? "Logging in…" : "Log in"}</button>
+      </form>
+      <p className="mt-5 text-ink-2">Don’t have an account? <Link href="/register" className="link">Register</Link></p>
+
+      <div className="mt-7 border-t pt-6">
+        <p className="mb-3 text-ink-2"><span className="font-semibold text-ink">Want to look around first?</span> The demo opens a sample library with reviews and friends.</p>
+        <DemoLogin
+          className="btn-outline w-full"
+          disabled={loading}
+          onPendingChange={(pending) => {
+            setDemoPending(pending);
+            if (pending) setErr("");
+          }}
+        />
       </div>
-      <div className="flex items-center justify-center px-6 py-14 sm:px-12">
-        <div className="w-full max-w-sm animate-fade-in-up space-y-7">
-          <div>
-            <p className="eyebrow">Sign in</p>
-            <h1 className="mt-3 font-serif text-4xl text-text-primary">Log in to your library.</h1>
-            <p className="mt-2 text-sm text-text-secondary">Enter your email and password.</p>
-          </div>
-
-          <form onSubmit={submit} className="space-y-4">
-            <label className="block space-y-1.5 text-sm font-semibold">
-              <span>Email</span>
-            <input
-              className="input"
-              type="email"
-              autoComplete="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            </label>
-            <label className="block space-y-1.5 text-sm font-semibold">
-              <span>Password</span>
-            <input
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            </label>
-            {err && (
-              <div role="alert" className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">
-                {err}
-              </div>
-            )}
-            <button className="btn w-full" disabled={loading || demoPending} type="submit">
-              {loading ? "Signing in..." : "Log in"}
-            </button>
-          </form>
-
-          <div className="rounded-xl border border-accent/20 bg-accent/5 p-4">
-            <p className="text-sm font-semibold text-text-primary">Want to look around first?</p>
-            <p className="mt-1 text-xs leading-5 text-text-secondary">Use the demo account to explore a sample library, reviews, and friend activity.</p>
-            <DemoLogin
-              className="btn-outline mt-3 w-full text-sm"
-              disabled={loading}
-              onPendingChange={(pending) => {
-                setDemoPending(pending);
-                if (pending) setErr("");
-              }}
-            />
-          </div>
-
-          <p className="text-sm text-text-secondary">
-            Don&apos;t have an account?{" "}
-            <Link href="/register" className="text-accent hover:underline">
-              Register
-            </Link>
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthPanel>
   );
 }

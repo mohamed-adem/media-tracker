@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import Icon from "./Icon";
 import { apiFetch } from "@/lib/api";
 import type { MediaDetail, MediaList } from "@/types";
 
@@ -49,28 +50,29 @@ export default function MediaListMembership({ media }: { media: MediaDetail }) {
   }
 
   return (
-    <section className="card">
-      <div className="flex items-center justify-between gap-3">
-        <div><p className="eyebrow">Lists</p><h2 className="mt-1 font-serif text-2xl">Add to a list</h2></div>
-        <Link href="/lists" className="text-sm font-semibold text-text-secondary hover:text-accent">Manage lists</Link>
+    <section>
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <h2 className="heading">Your lists</h2>
+        <Link href="/lists" className="link">Manage lists</Link>
       </div>
-      {error ? <p className="mt-4 rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger" role="alert">{error}</p> : null}
-      {loading ? <p className="mt-4 text-sm text-text-tertiary">Loading lists…</p> : lists.length === 0 ? error ? null : (
-        <p className="mt-4 text-sm text-text-secondary">You do not have any lists yet. <Link href="/lists" className="font-semibold text-accent">Create one</Link></p>
+      {error && <p className="error-note mb-3" role="alert">{error}</p>}
+      {loading ? <p role="status" className="text-ink-2">Loading lists…</p> : lists.length === 0 ? !error && (
+        <p className="text-ink-2">You don’t have any lists yet. <Link href="/lists" className="link">Create one</Link></p>
       ) : (
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="space-y-2">
           {lists.map((list) => {
             const included = list.items.some((item) => item.mediaId === media.mediaId);
             return (
               <button
                 key={list.id}
-                className={included ? "btn" : "btn-outline"}
+                className="panel flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left font-semibold hover:bg-sunken disabled:opacity-60"
                 type="button"
                 disabled={busyListId === list.id}
                 onClick={() => void toggleMembership(list)}
                 aria-pressed={included}
               >
-                {busyListId === list.id ? "Saving…" : included ? `✓ ${list.name}` : list.name}
+                <span aria-hidden="true" className={`flex size-6 flex-none items-center justify-center rounded-[5px] ${included ? "bg-ink text-white" : "border-[1.5px] border-control"}`}>{included && <Icon name="check" size={16} />}</span>
+                <span className="min-w-0 truncate">{busyListId === list.id ? "Saving…" : list.name}</span>
               </button>
             );
           })}
