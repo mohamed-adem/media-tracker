@@ -42,9 +42,9 @@ export default function Modal({ title, onClose, children, size = "md" }: ModalPr
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative w-full ${widthClass} card-glass animate-fade-in-up outline-none`}
+        className={`relative w-full ${widthClass} card-glass flex max-h-[calc(100dvh-2rem)] flex-col animate-fade-in-up outline-none`}
       >
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-none items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-text-primary">{title}</h3>
           <button
             onClick={onClose}
@@ -56,7 +56,8 @@ export default function Modal({ title, onClose, children, size = "md" }: ModalPr
             </svg>
           </button>
         </div>
-        {children}
+        {/* Negative margins keep focus rings from being clipped by the scroll area. */}
+        <div className="-mx-5 -mb-5 min-h-0 overflow-y-auto px-5 pb-5 pt-1">{children}</div>
       </div>
     </div>
   );

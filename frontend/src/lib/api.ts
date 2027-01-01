@@ -27,20 +27,12 @@ async function parseHandled<T>(res: Response): Promise<T> {
   const text = await res.text();
 
   if (!res.ok) {
-    let msg = `${res.status} ${res.statusText}`;
+    let msg = `Request failed (${res.status}). Please try again.`;
     try {
-      const j = text ? JSON.parse(text) : null;
-      if (j && typeof j === "object") {
-        msg =
-          (j.error as string) ??
-          (j.message as string) ??
-          (j.detail as string) ??
-          msg;
-      } else if (text) {
-        msg = text;
-      }
+      const j = JSON.parse(text);
+      msg = j?.error ?? j?.message ?? j?.detail ?? msg;
     } catch {
-      if (text) msg = text;
+      // Proxies and sleeping hosts answer with HTML pages. Never show those to the user.
     }
     throw new Error(msg);
   }

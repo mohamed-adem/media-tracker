@@ -594,6 +594,30 @@ class MediaTrackerApiApplicationTests {
             .andExpect(jsonPath("$.friendReviews.length()").value(1));
     }
 
+    @Test
+    void userSearchNeverExposesEmailAddresses() throws Exception {
+        Session searcher = register("searcher");
+        Session target = register("search-target");
+        String email = users.findById(target.userId()).orElseThrow().getEmail();
+
+        for (String partial : new String[] {"@example.com", email.substring(0, email.length() - 1)}) {
+            mvc.perform(get("/api/users/search").param("q", partial)
+                    .header("Authorization", "Bearer " + searcher.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        }
+
+        for (String match : new String[] {"ARCH-TARG", " " + email.toUpperCase() + " "}) {
+            mvc.perform(get("/api/users/search").param("q", match)
+                    .header("Authorization", "Bearer " + searcher.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(target.userId().toString()))
+                .andExpect(jsonPath("$[0].displayName").value("search-target"))
+                .andExpect(jsonPath("$[0].email").doesNotExist());
+        }
+    }
+
     private void befriend(Session requester, Session accepter) throws Exception {
         mvc.perform(post("/api/friends/{friendId}", accepter.userId())
                 .header("Authorization", "Bearer " + requester.accessToken())

@@ -55,7 +55,7 @@ export default function MediaListMembership({ media }: { media: MediaDetail }) {
         <Link href="/lists" className="text-sm font-semibold text-text-secondary hover:text-accent">Manage lists</Link>
       </div>
       {error ? <p className="mt-4 rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger" role="alert">{error}</p> : null}
-      {loading ? <p className="mt-4 text-sm text-text-tertiary">Loading lists…</p> : lists.length === 0 ? (
+      {loading ? <p className="mt-4 text-sm text-text-tertiary">Loading lists…</p> : lists.length === 0 ? error ? null : (
         <p className="mt-4 text-sm text-text-secondary">You do not have any lists yet. <Link href="/lists" className="font-semibold text-accent">Create one</Link></p>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">

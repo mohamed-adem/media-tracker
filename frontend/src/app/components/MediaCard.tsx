@@ -51,14 +51,19 @@ export default function MediaCard({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const hasProgress = entry.progressCurrent != null || entry.progressTotal != null;
 
+  // The two forms save separately, so each resets only when its own saved values change.
+  // Saving one must not discard an unsaved draft in the other.
   useEffect(() => {
     setStatus(entry.status);
     setProgressCurrent(entry.progressCurrent?.toString() ?? "");
     setProgressTotal(entry.progressTotal?.toString() ?? "");
     setPrivateEntry(entry.privateEntry);
+  }, [entry.status, entry.progressCurrent, entry.progressTotal, entry.privateEntry]);
+
+  useEffect(() => {
     setRating(entry.rating ?? 5);
     setReviewBody(entry.reviewBody ?? "");
-  }, [entry]);
+  }, [entry.rating, entry.reviewBody]);
 
   async function updateEntry(event: React.FormEvent) {
     event.preventDefault();
@@ -71,6 +76,9 @@ export default function MediaCard({
         progressTotal: progressTotal === "" ? null : Number(progressTotal),
         privateEntry,
       });
+      // The API may keep or adjust progress, so show what was actually saved.
+      setProgressCurrent(updated.progressCurrent?.toString() ?? "");
+      setProgressTotal(updated.progressTotal?.toString() ?? "");
       onEntryUpdated?.(updated);
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : "Could not update this entry");
