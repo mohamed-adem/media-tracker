@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Cover from "./Cover";
 import KindTag from "./KindTag";
+import SeasonFields from "./SeasonFields";
 import Sheet from "./Sheet";
 import { StarRating } from "./StarRating";
 import { apiFetch, patchJSON } from "@/lib/api";
@@ -21,6 +22,7 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
   const [status, setStatus] = useState(entry.status);
   const [progressCurrent, setProgressCurrent] = useState(entry.progressCurrent?.toString() ?? "");
   const [progressTotal, setProgressTotal] = useState(entry.progressTotal?.toString() ?? "");
+  const [season, setSeason] = useState(entry.seasonNumber?.toString() ?? "");
   const [privateEntry, setPrivateEntry] = useState(entry.privateEntry);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,8 +39,9 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
     setStatus(entry.status);
     setProgressCurrent(entry.progressCurrent?.toString() ?? "");
     setProgressTotal(entry.progressTotal?.toString() ?? "");
+    setSeason(entry.seasonNumber?.toString() ?? "");
     setPrivateEntry(entry.privateEntry);
-  }, [entry.status, entry.progressCurrent, entry.progressTotal, entry.privateEntry]);
+  }, [entry.status, entry.progressCurrent, entry.progressTotal, entry.seasonNumber, entry.privateEntry]);
 
   useEffect(() => {
     setRating(entry.rating ?? 5);
@@ -58,11 +61,16 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
         // Blank means remove the saved value. The API reads null as "leave unchanged".
         clearProgressCurrent: progressCurrent === "",
         clearProgressTotal: progressTotal === "",
+        ...(entry.kind === "SHOW" && {
+          seasonNumber: season === "" ? null : Number(season),
+          clearSeasonNumber: season === "",
+        }),
         privateEntry,
       });
       // The API may keep or adjust progress, so show what was actually saved.
       setProgressCurrent(updated.progressCurrent?.toString() ?? "");
       setProgressTotal(updated.progressTotal?.toString() ?? "");
+      setSeason(updated.seasonNumber?.toString() ?? "");
       setSaved("entry");
       onUpdated(updated);
     } catch (caught: unknown) {
@@ -122,7 +130,13 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
             {STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}
           </select>
         </label>
-        {tracksProgress(status) && (
+        {tracksProgress(status) && (entry.kind === "SHOW" ? (
+          <SeasonFields
+            externalId={entry.externalId}
+            value={{ season, current: progressCurrent, total: progressTotal }}
+            onChange={(next) => { setSeason(next.season); setProgressCurrent(next.current); setProgressTotal(next.total); }}
+          />
+        ) : (
           <div className="grid grid-cols-2 gap-3">
             <label className="field">
               Current
@@ -133,7 +147,7 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
               <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0.1" step="0.1" value={progressTotal} onChange={(event) => setProgressTotal(event.target.value)} aria-label={`Total progress for ${entry.title}`} />
             </label>
           </div>
-        )}
+        ))}
         <label className="check">
           <input type="checkbox" checked={privateEntry} onChange={(event) => setPrivateEntry(event.target.checked)} />
           Private entry

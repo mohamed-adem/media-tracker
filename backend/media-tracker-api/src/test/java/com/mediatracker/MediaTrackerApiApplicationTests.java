@@ -619,6 +619,57 @@ class MediaTrackerApiApplicationTests {
     }
 
     @Test
+    void showProgressBelongsToASeason() throws Exception {
+        Session owner = register("season-owner");
+        String created = mvc.perform(post("/api/library")
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"kind":"SHOW","externalId":"95396","title":"Severance","status":"IN_PROGRESS",
+                     "seasonNumber":1,"progressCurrent":9,"progressTotal":9}
+                    """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.seasonNumber").value(1))
+            .andReturn().getResponse().getContentAsString();
+        String entryPath = "/api/library/" + json.readTree(created).get("id").asText();
+
+        patchEntry(owner, entryPath, "{\"seasonNumber\":2,\"progressCurrent\":0,\"progressTotal\":10}", 200)
+            .andExpect(jsonPath("$.seasonNumber").value(2))
+            .andExpect(jsonPath("$.progressCurrent").value(0));
+        patchEntry(owner, entryPath, "{\"progressCurrent\":1}", 200)
+            .andExpect(jsonPath("$.seasonNumber").value(2));
+        patchEntry(owner, entryPath, "{\"seasonNumber\":0}", 400);
+        patchEntry(owner, entryPath, "{\"clearSeasonNumber\":true}", 200)
+            .andExpect(jsonPath("$.seasonNumber").isEmpty())
+            .andExpect(jsonPath("$.progressCurrent").value(1.0));
+        patchEntry(owner, entryPath, "{\"seasonNumber\":2}", 200);
+        patchEntry(owner, entryPath, "{\"status\":\"PLANNED\"}", 200)
+            .andExpect(jsonPath("$.seasonNumber").isEmpty());
+
+        mvc.perform(post("/api/library")
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\":\"BOOK\",\"title\":\"Dune\",\"status\":\"IN_PROGRESS\",\"seasonNumber\":1}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("Only shows have seasons"));
+
+        mvc.perform(get("/api/media/shows/95396/seasons")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/media/shows/abc/seasons")
+                .header("Authorization", "Bearer " + owner.accessToken()))
+            .andExpect(status().isBadRequest());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions patchEntry(
+        Session owner, String path, String content, int expectedStatus
+    ) throws Exception {
+        return mvc.perform(patch(path)
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(content))
+            .andExpect(status().is(expectedStatus));
+    }
+
+    @Test
     void savedProgressIsRemovedOnlyWhenExplicitlyCleared() throws Exception {
         Session owner = register("progress-owner");
         String created = mvc.perform(post("/api/library")

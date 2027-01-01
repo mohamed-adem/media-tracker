@@ -21,7 +21,7 @@ Rate, review, and follow your friends’ activity from one personal library.
 
 ### **Media Management**
 - 📌 **Library Lifecycle** — Save media before reviewing it, then track it as planned, in progress, completed, paused, or dropped.
-- 📈 **Progress & Privacy** — Record fractional progress and keep individual library entries out of friends' feeds.
+- 📈 **Progress & Privacy** — Follow shows by season with episode counts from TMDB, record fractional progress for everything else, and keep individual library entries out of friends' feeds.
 - ⭐ **Universal Rating System** — Add and edit half-star reviews for movies, TV shows, video games, and books with a consistent 5-star scale.
 - 🧹 **Collection Maintenance** — Update status, progress, and privacy inline or remove an entry and its review together.
 - ☷ **Custom Lists** — Build private or shared collections, reorder titles, and save a note on each item.

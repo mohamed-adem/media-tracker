@@ -2,6 +2,7 @@ package com.mediatracker.library;
 
 import com.mediatracker.library.dto.LibraryDtos;
 import com.mediatracker.media.MediaItem;
+import com.mediatracker.media.MediaKind;
 import com.mediatracker.media.Review;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -34,6 +35,7 @@ public class LibraryEntryService {
             : request.status() == null ? LibraryStatus.PLANNED : request.status());
         entry.setProgressCurrent(request.progressCurrent());
         entry.setProgressTotal(request.progressTotal());
+        setSeason(entry, request.seasonNumber());
         entry.setStartedAt(request.startedAt());
         entry.setCompletedAt(request.completedAt());
         entry.setPrivateEntry(Boolean.TRUE.equals(request.privateEntry()));
@@ -51,6 +53,8 @@ public class LibraryEntryService {
         if (Boolean.TRUE.equals(request.clearProgressTotal())) entry.setProgressTotal(null);
         if (request.progressCurrent() != null) entry.setProgressCurrent(request.progressCurrent());
         if (request.progressTotal() != null) entry.setProgressTotal(request.progressTotal());
+        if (Boolean.TRUE.equals(request.clearSeasonNumber())) entry.setSeasonNumber(null);
+        if (request.seasonNumber() != null) setSeason(entry, request.seasonNumber());
         if (request.startedAt() != null) entry.setStartedAt(request.startedAt());
         if (request.completedAt() != null) entry.setCompletedAt(request.completedAt());
         if (request.privateEntry() != null) entry.setPrivateEntry(request.privateEntry());
@@ -88,6 +92,7 @@ public class LibraryEntryService {
             entry.getStatus(),
             entry.getProgressCurrent(),
             entry.getProgressTotal(),
+            entry.getSeasonNumber(),
             entry.getStartedAt(),
             entry.getCompletedAt(),
             entry.isPrivateEntry(),
@@ -106,6 +111,7 @@ public class LibraryEntryService {
             entry.setCompletedAt(null);
             entry.setProgressCurrent(null);
             entry.setProgressTotal(null);
+            entry.setSeasonNumber(null);
             return;
         }
         if ((entry.getStatus() == LibraryStatus.IN_PROGRESS
@@ -121,6 +127,13 @@ public class LibraryEntryService {
         } else if (entry.getStatus() != LibraryStatus.COMPLETED) {
             entry.setCompletedAt(null);
         }
+    }
+
+    private void setSeason(LibraryEntry entry, Integer seasonNumber) {
+        if (seasonNumber != null && entry.getMedia().getKind() != MediaKind.SHOW) {
+            throw new IllegalArgumentException("Only shows have seasons");
+        }
+        entry.setSeasonNumber(seasonNumber);
     }
 
     private void validateProgress(BigDecimal current, BigDecimal total) {

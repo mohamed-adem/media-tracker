@@ -303,16 +303,16 @@ const SAMPLE_ITEMS = [
   return { kind, externalId, title, year, posterUrl, note };
 });
 const SAMPLE_PROGRESS = {
-  status: 'COMPLETED', progressCurrent: 1, progressTotal: 1,
+  status: 'COMPLETED', progressCurrent: 1, progressTotal: 1, seasonNumber: null,
   startedAt: '2024-02-01', completedAt: '2024-02-15', privateEntry: false
 };
-const unfinished = (status, progressCurrent = null, progressTotal = null) => ({
-  status, progressCurrent, progressTotal,
+const unfinished = (status, progressCurrent = null, progressTotal = null, seasonNumber = null) => ({
+  status, progressCurrent, progressTotal, seasonNumber,
   startedAt: status === 'PLANNED' ? null : '2024-02-01', completedAt: null, privateEntry: false
 });
 // The demo account shows every stage of a title. Other sample profiles have finished everything.
 const DEMO_UNFINISHED = {
-  'Severance': unfinished('IN_PROGRESS', 6, 10),
+  'Severance': unfinished('IN_PROGRESS', 6, 10, 2),
   'Dune': unfinished('IN_PROGRESS', 212, 688),
   'Hollow Knight': unfinished('IN_PROGRESS', 18, 40),
   'Elden Ring': unfinished('PAUSED', 31, 60),
@@ -369,8 +369,8 @@ function progressOf(sample) {
 
 async function restoreLibrary(api) {
   const rows = await api('/api/library');
-  if (rows.some(row => !Object.hasOwn(row, 'externalId'))) {
-    throw new Error('Deploy the API with library externalId support before resetting the demo.');
+  if (rows.some(row => !Object.hasOwn(row, 'externalId') || !Object.hasOwn(row, 'seasonNumber'))) {
+    throw new Error('Deploy the API with library externalId and seasonNumber support before resetting the demo.');
   }
   for (const [index, media] of MEDIA_CATALOG.entries()) {
     const row = findMedia(rows, media);
@@ -388,7 +388,10 @@ async function restoreLibrary(api) {
       await api(`${path}/review`, 'PUT', { rating: sample.rating, body: sample.reviewBody });
     }
     const progress = progressOf(sample);
-    if (!matches(row, progress)) await api(path, 'PATCH', progress);
+    if (!matches(row, progress)) {
+      // The API reads null as "leave unchanged", so clearing a season has to be explicit.
+      await api(path, 'PATCH', { ...progress, clearSeasonNumber: progress.seasonNumber === null });
+    }
   }
 }
 

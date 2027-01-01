@@ -231,6 +231,47 @@ test.describe("signed in", () => {
     await expect(page.getByRole("heading", { name: "In progress" })).toHaveCount(0);
   });
 
+  test("a finished season leads to the next one", async ({ page }) => {
+    const show = { ...entry, externalId: "95396", kind: "SHOW", title: "Severance", status: "IN_PROGRESS", seasonNumber: 1, progressCurrent: 8, progressTotal: 9, rating: null, reviewBody: null };
+    let saved = show;
+    await page.route("**/api/library", route => route.fulfill({ json: [saved] }));
+    await page.route("**/api/library/1", route => route.fulfill({ json: saved = { ...saved, ...route.request().postDataJSON() } }));
+    await page.route("**/api/media/shows/95396/seasons", route => route.fulfill({ json: [{ number: 1, name: "Season 1", episodeCount: 9 }, { number: 2, name: "Season 2", episodeCount: 10 }] }));
+    await page.goto("/dashboard");
+    await expect(page.getByText("Season 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("of 9 episodes")).toBeVisible();
+    await page.getByRole("button", { name: "Add 1 to Severance" }).click();
+    await page.getByRole("button", { name: "Start season 2 of Severance" }).click();
+    await expect(page.getByText("Season 2", { exact: true })).toBeVisible();
+    await expect(page.getByText("of 10 episodes")).toBeVisible();
+    expect(saved).toMatchObject({ seasonNumber: 2, progressCurrent: 0, progressTotal: 10 });
+
+    await page.getByRole("button", { name: "Add 1 to Severance" }).click();
+    await page.getByRole("button", { name: "Edit Severance" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Season", { exact: true }).selectOption("1");
+    await expect(dialog.getByLabel("Episodes watched")).toHaveValue("0");
+    await expect(dialog.getByLabel("Episodes this season")).toHaveValue("9");
+    await dialog.getByLabel("Season", { exact: true }).selectOption("");
+    await dialog.getByRole("button", { name: "Save update" }).click();
+    await expect(dialog.getByText("Saved")).toBeVisible();
+    expect(saved).toMatchObject({ seasonNumber: null, clearSeasonNumber: true });
+  });
+
+  test("seasons can be typed when they cannot be looked up", async ({ page }) => {
+    const show = { ...entry, externalId: "95396", kind: "SHOW", title: "Severance", status: "PAUSED", seasonNumber: null, progressCurrent: 6, progressTotal: 10 };
+    await page.route("**/api/library", route => route.fulfill({ json: [show] }));
+    await page.route("**/api/media/shows/**", route => route.fulfill({ status: 503, json: { error: "down" } }));
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Edit Severance" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("spinbutton", { name: "Season", exact: true }).fill("2");
+    await expect(dialog.getByLabel("Episodes watched")).toHaveValue("6");
+    const saved = page.waitForRequest(request => request.method() === "PATCH");
+    await dialog.getByRole("button", { name: "Save update" }).click();
+    expect((await saved).postDataJSON()).toMatchObject({ seasonNumber: 2, progressCurrent: 6, progressTotal: 10 });
+  });
+
   test("typed progress survives a failed save", async ({ page }) => {
     await page.route("**/api/library", route => route.fulfill({ json: [{ ...entry, status: "IN_PROGRESS", progressCurrent: 5, progressTotal: 100 }] }));
     await page.route("**/api/library/1", route => route.fulfill({ status: 503, json: { error: "Busy" } }));

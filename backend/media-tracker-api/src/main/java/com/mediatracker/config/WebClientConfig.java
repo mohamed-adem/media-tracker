@@ -15,9 +15,10 @@ import java.time.Duration;
 @Configuration
 public class WebClientConfig {
     @Bean
-    public WebClient tmdbClient(@Value("${mediatracker.tmdb.apiKey}") String bearer) {
+    public WebClient tmdbClient(@Value("${mediatracker.tmdb.apiKey}") String bearer,
+                                @Value("${mediatracker.tmdb.baseUrl}") String baseUrl) {
         return baseBuilder()
-                .baseUrl("https://api.themoviedb.org/3")
+                .baseUrl(baseUrl)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
                 .exchangeStrategies(ExchangeStrategies.builder()
                         .codecs(c -> c.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
