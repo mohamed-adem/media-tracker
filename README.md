@@ -118,6 +118,25 @@ npm run dev
 
 ---
 
+## Demo maintenance
+
+The shared account lets visitors try edits. The Restore shared demo workflow runs daily at 10:17 UTC and supports manual runs. It signs into the existing demo, checks its email, restores the profile, 13 library entries, reviews and four-title list, then verifies the sample before removing visitor additions. It leaves friendships and notifications alone. The reset requires the API version that includes `externalId` in library responses.
+
+To exercise a reset on a local sample account, run `API_URL=http://localhost:8080 node scripts/seed-data.mjs --reset-demo` from the repository root. The default API URL points to production. Run the isolated script tests with `node --test scripts/seed-data.test.mjs`.
+
+
+For an existing demo account, run this from the repository root with the target API URL. This adds missing titles to **Far from Earth** and leaves libraries, ratings, friendships and other lists alone.
+
+```bash
+API_URL=http://localhost:8080 node scripts/seed-data.mjs --demo-list-only
+```
+
+The full seed script also creates this list. Use the full script only for sample data because it changes existing sample libraries.
+
+## Browser regression tests
+
+In `frontend/`, run `npm ci`, `npx playwright install chromium`, `npm run build` and `npm run test:e2e`. Playwright starts a local production build on port 3187 and intercepts API requests with test fixtures.
+
 ## 🌐 Deployment Architecture
 
 The public demo uses the following deployment setup:
@@ -125,7 +144,7 @@ The public demo uses the following deployment setup:
 1.  **Backend (Render):**
     - Deployed via Docker container.
     - Optimized for free tier (Lazy Initialization enabled).
-    - A GitHub Action (`keep-alive.yml`) checks `/api/health` every 14 minutes.
+    - When enabled and configured with `BACKEND_URL`, `keep-alive.yml` schedules a health check every ten minutes. Delays or disabled schedules can still allow a cold start.
 
 2.  **Frontend (Vercel):**
     - Connects to the Render backend via `NEXT_PUBLIC_API_URL`.

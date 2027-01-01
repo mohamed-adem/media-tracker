@@ -2,11 +2,11 @@ package com.mediatracker.feed;
 
 import com.mediatracker.friend.Friend;
 import com.mediatracker.friend.FriendRepository;
-import com.mediatracker.library.LibraryEntryRepository;
 import com.mediatracker.media.Review;
 import com.mediatracker.media.ReviewRepository;
 import com.mediatracker.user.User;
 import com.mediatracker.user.UserRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,20 +22,17 @@ import java.util.stream.Collectors;
 public class FeedController {
 
     private final FriendRepository friends;
-    private final LibraryEntryRepository libraryEntries;
     private final ReviewRepository reviews;
     private final UserRepository users;
 
     public FeedController(
         FriendRepository friends,
         ReviewRepository reviews,
-        UserRepository users,
-        LibraryEntryRepository libraryEntries
+        UserRepository users
     ) {
         this.friends = friends;
         this.reviews = reviews;
         this.users = users;
-        this.libraryEntries = libraryEntries;
     }
 
     public record FeedItem(
@@ -65,17 +62,7 @@ public class FeedController {
             .map(f -> f.getId().getFriendId())
             .toList();
 
-        Set<String> visibleReviewKeys = libraryEntries
-            .findByUserIdInAndPrivateEntryFalse(friendIds)
-            .stream()
-            .map(entry -> entry.getUserId() + ":" + entry.getMedia().getId())
-            .collect(Collectors.toSet());
-
-        List<Review> latest = reviews.findTop50ByUserIdInOrderByUpdatedAtDesc(friendIds).stream()
-            .filter(review -> visibleReviewKeys.contains(
-                review.getUserId() + ":" + review.getMedia().getId()
-            ))
-            .toList();
+        List<Review> latest = reviews.findLatestPublicReviews(friendIds, PageRequest.of(0, 50));
         if (latest.isEmpty()) return List.of();
 
         Set<UUID> authorIds = latest.stream()

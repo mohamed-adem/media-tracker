@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import DemoLogin from "@/app/components/DemoLogin";
 import { useEffect, useState } from "react";
 import { postJSON } from "@/lib/api";
 import { saveTokens, isLoggedIn } from "@/lib/auth";
@@ -11,6 +12,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoPending, setDemoPending] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -19,6 +21,7 @@ export default function LoginPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || demoPending) return;
     setLoading(true);
     setErr("");
     try {
@@ -30,25 +33,6 @@ export default function LoginPage() {
       r.push("/dashboard");
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Login failed");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function tryDemo() {
-    setEmail("demo@mediatracker.app");
-    setPassword("DemoUserPass123!");
-    setLoading(true);
-    setErr("");
-    try {
-      const res = await postJSON<{ accessToken: string; refreshToken: string }>(
-        "/api/auth/login",
-        { email: "demo@mediatracker.app", password: "DemoUserPass123!" }
-      );
-      saveTokens(res.accessToken, res.refreshToken);
-      r.push("/dashboard");
-    } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : "Demo account is unavailable");
     } finally {
       setLoading(false);
     }
@@ -100,7 +84,7 @@ export default function LoginPage() {
                 {err}
               </div>
             )}
-            <button className="btn w-full" disabled={loading} type="submit">
+            <button className="btn w-full" disabled={loading || demoPending} type="submit">
               {loading ? "Signing in..." : "Log in"}
             </button>
           </form>
@@ -108,9 +92,14 @@ export default function LoginPage() {
           <div className="rounded-xl border border-accent/20 bg-accent/5 p-4">
             <p className="text-sm font-semibold text-text-primary">Want to look around first?</p>
             <p className="mt-1 text-xs leading-5 text-text-secondary">Use the demo account to explore a sample library, reviews, and friend activity.</p>
-            <button type="button" className="btn-outline mt-3 w-full text-sm" onClick={tryDemo} disabled={loading}>
-              Try the demo
-            </button>
+            <DemoLogin
+              className="btn-outline mt-3 w-full text-sm"
+              disabled={loading}
+              onPendingChange={(pending) => {
+                setDemoPending(pending);
+                if (pending) setErr("");
+              }}
+            />
           </div>
 
           <p className="text-sm text-text-secondary">

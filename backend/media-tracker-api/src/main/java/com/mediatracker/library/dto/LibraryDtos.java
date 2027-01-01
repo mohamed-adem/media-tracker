@@ -50,6 +50,7 @@ public final class LibraryDtos {
     public record View(
         UUID id,
         UUID mediaId,
+        String externalId,
         String title,
         MediaKind kind,
         Integer year,

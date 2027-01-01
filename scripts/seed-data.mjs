@@ -1,16 +1,16 @@
 import process from 'node:process';
 
-const BASE_URL = process.env.API_URL || process.argv[2] || 'https://media-tracker-1hj2.onrender.com';
+import { pathToFileURL } from 'node:url';
 
-console.log(`🚀 Media Tracker Seeder`);
-console.log(`Targeting backend API at: ${BASE_URL}\n`);
+const BASE_URL = process.env.API_URL || process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'https://media-tracker-1hj2.onrender.com';
 
 // 1. Seed Users Definition (one public demo account plus sample profiles)
 const SEED_PASSWORD = 'SeedUserPass123!';
 const DEMO_PASSWORD = 'DemoUserPass123!';
+const DEMO_EMAIL = 'demo@mediatracker.app';
 
 const SEED_USERS = [
-  { displayName: 'Media Tracker Demo', email: 'demo@mediatracker.app', password: DEMO_PASSWORD, bio: 'A sample account for exploring Media Tracker.' },
+  { displayName: 'Media Tracker Demo', email: DEMO_EMAIL, password: DEMO_PASSWORD, bio: 'A sample account for exploring Media Tracker.' },
   { displayName: 'Alex Rivera', email: 'alex.rivera.seed@example.com', bio: 'Cinephile & Sci-Fi enthusiast' },
   { displayName: 'Sarah Chen', email: 'sarah.chen.seed@example.com', bio: 'Avid reader, RPG gamer & TV binge-watcher' },
   { displayName: 'Marcus Vance', email: 'marcus.vance.seed@example.com', bio: 'Indie games, fantasy books & classic cinema' },
@@ -288,7 +288,151 @@ async function registerOrLoginUser(userDef) {
   return { token, userId };
 }
 
+const SAMPLE_LIST = {
+  name: 'Far from Earth',
+  description: 'Books and films about surviving on other worlds.',
+  privateList: true
+};
+const SAMPLE_ITEMS = [
+  ['Interstellar', 'Watch for the way time passes on the water planet.'],
+  ['Dune', 'Start here for the politics behind the fight for Arrakis.'],
+  ['Dune: Part Two', 'Compare the ending with the last chapters of the book.'],
+  ['Project Hail Mary', 'Save this one for a weekend. The science puzzles are half the fun.']
+].map(([title, note]) => {
+  const { kind, externalId, year, posterUrl } = MEDIA_CATALOG.find(media => media.title === title);
+  return { kind, externalId, title, year, posterUrl, note };
+});
+const SAMPLE_PROGRESS = {
+  status: 'COMPLETED', progressCurrent: 1, progressTotal: 1,
+  startedAt: '2024-02-01', completedAt: '2024-02-15', privateEntry: false
+};
+
+function libraryPayload(userIndex, itemIndex, media) {
+  const { kind, externalId, title, year, posterUrl } = media;
+  const { rating, body } = reviewFor(userIndex, itemIndex, media);
+  return { kind, externalId, title, year, posterUrl, ...SAMPLE_PROGRESS, rating, reviewBody: body };
+}
+
+function matches(actual, expected) {
+  return actual && Object.entries(expected).every(([field, value]) => actual[field] === value);
+}
+
+function findMedia(rows, { kind, externalId }) {
+  return rows.find(row => row.kind === kind && row.externalId === externalId);
+}
+
+function demoApi(token) {
+  return async (path, method = 'GET', payload) => {
+    const result = await apiRequest(path, {
+      method, headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload)
+    });
+    if (!result.ok) throw new Error(`${method} ${path} failed (${result.status})`);
+    return result.data;
+  };
+}
+
+async function seedDemoList(api, reset = false) {
+  const lists = await api('/api/lists');
+  let list = lists.find(item => item.name.toLowerCase() === SAMPLE_LIST.name.toLowerCase());
+  if (!list) list = await api('/api/lists', 'POST', SAMPLE_LIST);
+  const path = `/api/lists/${list.id}`;
+  if (reset && !matches(list, SAMPLE_LIST)) await api(path, 'PATCH', SAMPLE_LIST);
+  for (const sample of SAMPLE_ITEMS) {
+    const item = findMedia(list.items, sample);
+    if (!item) await api(`${path}/items`, 'POST', sample);
+    else if (reset && item.note !== sample.note) {
+      await api(`${path}/items/${item.id}`, 'PATCH', { note: sample.note });
+    }
+  }
+  return list.id;
+}
+
+async function restoreLibrary(api) {
+  const rows = await api('/api/library');
+  if (rows.some(row => !Object.hasOwn(row, 'externalId'))) {
+    throw new Error('Deploy the API with library externalId support before resetting the demo.');
+  }
+  for (const [index, media] of MEDIA_CATALOG.entries()) {
+    const row = findMedia(rows, media);
+    const sample = libraryPayload(0, index, media);
+    if (!row) {
+      await api('/api/library', 'POST', sample);
+      continue;
+    }
+    const path = `/api/library/${row.id}`;
+    // Replace a visitor's review before restoring public visibility.
+    if (row.rating !== sample.rating || row.reviewBody !== sample.reviewBody) {
+      await api(`${path}/review`, 'PUT', { rating: sample.rating, body: sample.reviewBody });
+    }
+    if (!matches(row, SAMPLE_PROGRESS)) await api(path, 'PATCH', SAMPLE_PROGRESS);
+  }
+}
+
+// Only prune visitor additions after fresh reads confirm every sample entry and list item.
+async function verifyAndPrune(api, listId) {
+  const rows = await api('/api/library');
+  for (const [index, media] of MEDIA_CATALOG.entries()) {
+    const { rating, reviewBody } = libraryPayload(0, index, media);
+    if (!matches(findMedia(rows, media), { ...SAMPLE_PROGRESS, rating, reviewBody })) {
+      throw new Error(`Demo entry verification failed for ${media.title}`);
+    }
+  }
+  const lists = await api('/api/lists');
+  const list = lists.find(row => row.id === listId);
+  if (!matches(list, SAMPLE_LIST)) throw new Error('Demo list verification failed');
+  const itemIds = SAMPLE_ITEMS.map(sample => {
+    const item = findMedia(list.items, sample);
+    if (!item || item.note !== sample.note) throw new Error(`Missing sample item: ${sample.title}`);
+    return item.id;
+  });
+
+  const path = `/api/lists/${list.id}/items`;
+  for (const item of list.items) {
+    if (!itemIds.includes(item.id)) await api(`${path}/${item.id}`, 'DELETE');
+  }
+  if (itemIds.some((id, index) => id !== list.items[index].id)) {
+    await api(`${path}/order`, 'PUT', { itemIds });
+  }
+  for (const other of lists) {
+    if (other.id !== list.id) await api(`/api/lists/${other.id}`, 'DELETE');
+  }
+  for (const row of rows) {
+    if (!findMedia(MEDIA_CATALOG, row)) await api(`/api/library/${row.id}`, 'DELETE');
+  }
+}
+
+export async function maintainDemo(mode) {
+  if (!['--demo-list-only', '--reset-demo'].includes(mode)) throw new Error('Unknown demo action');
+  const login = await apiRequest('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ email: DEMO_EMAIL, password: DEMO_PASSWORD })
+  });
+  if (!login.ok || !login.data.accessToken) throw new Error('Cannot sign in to the demo');
+  const api = demoApi(login.data.accessToken);
+  const me = await api('/api/users/me');
+  if (me.email !== DEMO_EMAIL) throw new Error('Refusing to modify a non-demo account');
+  if (mode === '--demo-list-only') {
+    await seedDemoList(api);
+    console.log('Demo list ready.');
+    return;
+  }
+  await restoreLibrary(api);
+  const listId = await seedDemoList(api, true);
+  const { displayName, bio } = SEED_USERS[0];
+  if (!matches(me, { displayName, bio })) await api('/api/users/me', 'PATCH', { displayName, bio });
+  await verifyAndPrune(api, listId);
+  console.log('Restored demo profile, library, reviews and sample list.');
+}
+
 async function main() {
+  const args = process.argv.slice(2);
+  const flags = args.filter(arg => arg.startsWith('-'));
+  const urls = args.filter(arg => !arg.startsWith('-'));
+  if (flags.length > 1 || urls.length > 1 || (urls.length && !/^https?:\/\//.test(urls[0]))) {
+    throw new Error('Usage: node scripts/seed-data.mjs [API_URL] [--demo-list-only|--reset-demo]');
+  }
+  console.log(`Targeting backend API at: ${BASE_URL}`);
+  if (flags.length) return maintainDemo(flags[0]);
+
   console.log(`--- STEP 1: Creating/Authenticating 15 Seed Users ---`);
   const activeUsers = [];
 
@@ -351,7 +495,7 @@ async function main() {
   for (let i = 0; i < activeUsers.length; i++) {
     const user = activeUsers[i];
     // Keep the public demo broad and deterministic; vary sample profiles.
-    const userItems = i === 0
+    const userItems = user.email === DEMO_EMAIL
       ? MEDIA_CATALOG
       : Array.from(
           { length: 3 + (i % 6) },
@@ -378,24 +522,7 @@ async function main() {
 
     for (let j = 0; j < userItems.length; j++) {
       const media = userItems[j];
-      const reviewOption = reviewFor(i, j, media);
-      
-      const payload = {
-        kind: media.kind,
-        externalId: media.externalId,
-        title: media.title,
-        year: media.year,
-        posterUrl: media.posterUrl,
-        status: 'COMPLETED',
-        progressCurrent: 1.0,
-        progressTotal: 1.0,
-        startedAt: '2024-02-01',
-        completedAt: '2024-02-15',
-        privateEntry: false,
-        rating: reviewOption.rating,
-        reviewBody: reviewOption.body
-      };
-
+      const payload = libraryPayload(i, j, media);
       const res = await apiRequest('/api/library', {
         method: 'POST',
         headers: { Authorization: `Bearer ${user.token}` },
@@ -411,7 +538,7 @@ async function main() {
           const updateReview = await apiRequest(`/api/library/${existing.id}/review`, {
             method: 'PUT',
             headers: { Authorization: `Bearer ${user.token}` },
-            body: JSON.stringify({ rating: reviewOption.rating, body: reviewOption.body })
+            body: JSON.stringify({ rating: payload.rating, body: payload.reviewBody })
           });
           if (updateReview.ok) reviewCount++;
         }
@@ -419,6 +546,9 @@ async function main() {
     }
   }
 
+  const demo = activeUsers.find(user => user.email === DEMO_EMAIL);
+  if (!demo) throw new Error('Cannot seed list without the demo account');
+  await seedDemoList(demoApi(demo.token));
   console.log(`  ✓ Created ${entryCount} library entries and ${reviewCount} reviews across all users.\n`);
   console.log(`  ✓ Removed ${removedCount} stale sample entries outside each profile's assigned mix.\n`);
 
@@ -435,7 +565,9 @@ async function main() {
   console.log(`====================================================`);
 }
 
-main().catch(err => {
-  console.error('Fatal error during seeding:', err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(err => {
+    console.error('Fatal error during seeding:', err);
+    process.exitCode = 1;
+  });
+}

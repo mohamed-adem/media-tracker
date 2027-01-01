@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -231,6 +232,54 @@ class MediaTrackerApiApplicationTests {
                 .header("Authorization", "Bearer " + stranger.accessToken()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void privateReviewsCannotChangeRecommendationsOrDisplacePublicFeedItems() throws Exception {
+        Session reader = register("reader");
+        Session curator = register("curator");
+        Session privateFriend = register("private-friend");
+        befriend(reader, curator);
+        befriend(reader, privateFriend);
+
+        addRatedBook(curator, "Shared", false, 4.5);
+        addRatedBook(curator, "Favorite", false, 5.0);
+        JsonNode baseline = getAs(reader, "/api/recommendations");
+        JsonNode feed = getAs(reader, "/api/feed");
+        assertEquals(2, feed.size());
+        assertEquals(2, baseline.size());
+        assertEquals("Favorite", baseline.get(0).get("title").asText());
+        assertEquals("curator rated it 4.5", baseline.get(1).get("reason").asText());
+
+        addRatedBook(privateFriend, "Shared", true, 5.0);
+        assertEquals(baseline, getAs(reader, "/api/recommendations"));
+        assertEquals(feed, getAs(reader, "/api/feed"));
+
+        // Fill the entire 50-review window with private reviews.
+        for (int i = 1; i < 50; i++) {
+            addRatedBook(privateFriend, "Private-" + i, true, 5.0);
+        }
+        assertEquals(baseline, getAs(reader, "/api/recommendations"));
+        assertEquals(feed, getAs(reader, "/api/feed"));
+    }
+
+    private JsonNode getAs(Session reader, String path) throws Exception {
+        String response = mvc.perform(get(path)
+                .header("Authorization", "Bearer " + reader.accessToken()))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return json.readTree(response);
+    }
+
+    private void addRatedBook(Session owner, String title, boolean privateEntry, double rating) throws Exception {
+        mvc.perform(post("/api/library")
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of(
+                    "kind", "BOOK", "externalId", title, "title", title,
+                    "status", "COMPLETED", "privateEntry", privateEntry, "rating", rating
+                ))))
+            .andExpect(status().isCreated());
     }
 
     @Test

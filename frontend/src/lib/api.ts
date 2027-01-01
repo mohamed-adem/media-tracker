@@ -55,12 +55,18 @@ async function parseHandled<T>(res: Response): Promise<T> {
 
 let refreshing: Promise<void> | null = null;
 
+function expireSession(): never {
+  logout();
+  if (typeof window !== "undefined") window.location.replace("/login");
+  throw new Error("Session expired");
+}
+
 async function refreshAccessTokenOnce(): Promise<void> {
   if (refreshing) return refreshing;
 
   const doRefresh = async () => {
     const rt = loadRefreshToken();
-    if (!rt) throw new Error("Not authenticated");
+    if (!rt) expireSession();
 
     const res = await fetch(`${API_BASE}/api/auth/refresh`, {
       method: "POST",
@@ -69,12 +75,8 @@ async function refreshAccessTokenOnce(): Promise<void> {
       body: JSON.stringify({ refreshToken: rt }),
     });
 
-    if (!res.ok) {
-      logout();
-      refreshing = null;
-      if (typeof window !== "undefined") window.location.assign("/login");
-      throw new Error("Session expired");
-    }
+    if ([400, 401, 403].includes(res.status)) expireSession();
+    if (!res.ok) throw new Error("Could not refresh session");
 
     const data = (await res.json()) as {
       accessToken: string;
@@ -85,7 +87,6 @@ async function refreshAccessTokenOnce(): Promise<void> {
     } else {
       setAccessToken(data.accessToken);
     }
-    refreshing = null;
   };
 
   refreshing = doRefresh();
@@ -111,9 +112,10 @@ export async function apiFetch<T>(
 
   const res = await fetch(`${API_BASE}${path}`, { headers, cache: "no-store", body, ...rest });
 
-  if (res.status === 401 && !_retried) {
-    await refreshAccessTokenOnce();
-    const newToken = loadAccessToken() ?? undefined;
+  if (res.status === 401 && token && !_retried) {
+    if (token === loadAccessToken()) await refreshAccessTokenOnce();
+    const newToken = loadAccessToken();
+    if (!newToken) throw new Error("Session expired");
     const headers2 = withAuth(newToken, baseHeaders);
     if (body != null && !isFormData && !isBlob && !headers2.has("Content-Type")) {
       headers2.set("Content-Type", "application/json");
@@ -124,6 +126,7 @@ export async function apiFetch<T>(
       body,
       ...rest,
     });
+    if (res2.status === 401 && newToken === loadAccessToken()) expireSession();
     return parseHandled<T>(res2);
   }
 
@@ -146,7 +149,7 @@ export async function postJSON<T>(
     ...opts.init,
   });
 
-  if (res.status === 401) {
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
     await refreshAccessTokenOnce();
     const headers2 = withAuth(loadAccessToken() ?? undefined, opts.init?.headers);
     headers2.set("Content-Type", "application/json");

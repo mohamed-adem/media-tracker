@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import DemoLogin from "@/app/components/DemoLogin";
 import { isLoggedIn } from "@/lib/auth";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -31,7 +32,7 @@ export default function HomePage() {
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/register" className="btn">Start your library</Link>
               <Link href="/login" className="btn-outline">I already have one</Link>
-              <Link href="/login" className="text-sm font-semibold text-accent hover:underline">Try the demo</Link>
+              <DemoLogin className="text-sm font-semibold text-accent hover:underline" />
             </div>
           )}
           <div className="mt-12 grid max-w-xl grid-cols-3 border-y border-ink/15 py-5">

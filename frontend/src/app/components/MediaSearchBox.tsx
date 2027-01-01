@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { useState } from "react";
+import { useMediaSearch } from "@/hooks/useMediaSearch";
 import type { SearchItem, MediaKind } from "@/types";
 import Image from "next/image";
 
@@ -15,33 +15,7 @@ export default function MediaSearchBox({
   placeholder?: string;
 }) {
   const [q, setQ] = useState("");
-  const [items, setItems] = useState<SearchItem[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const debounce = useMemo(() => {
-    let t: ReturnType<typeof setTimeout>;
-    return (v: string, fn: (s: string) => void, ms = 300) => {
-      clearTimeout(t);
-      t = setTimeout(() => fn(v), ms);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!q.trim()) { setItems([]); return; }
-    debounce(q, async (value) => {
-      try {
-        setLoading(true);
-        const data = await apiFetch<SearchItem[]>(
-          `/api/search?q=${encodeURIComponent(value)}&limit=8&kind=${encodeURIComponent(kind)}`
-        );
-        setItems(Array.isArray(data) ? data : []);
-      } catch {
-        setItems([]);
-      } finally {
-        setLoading(false);
-      }
-    });
-  }, [q, kind, debounce]);
+  const { results: items, loading, failed, retry } = useMediaSearch(q, kind, 8);
 
   return (
     <div className="space-y-2">
@@ -53,6 +27,12 @@ export default function MediaSearchBox({
         placeholder={placeholder}
       />
       {loading && <div className="text-xs text-text-tertiary">Searching...</div>}
+      {failed && (
+        <p role="alert" className="text-sm text-text-secondary">
+          Search unavailable. <button type="button" className="underline" onClick={retry}>Retry</button>
+        </p>
+      )}
+      {q.trim() && !failed && !loading && !items.length && <p role="status">No matches found.</p>}
       {items.length > 0 && (
         <ul className="rounded-xl border border-border bg-bg-elevated divide-y divide-border-muted overflow-hidden">
           {items.map((it) => (

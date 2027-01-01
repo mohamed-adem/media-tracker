@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import DemoLogin from "@/app/components/DemoLogin";
 import { useEffect, useState } from "react";
 import { postJSON } from "@/lib/api";
 import { saveTokens, isLoggedIn } from "@/lib/auth";
@@ -12,6 +13,7 @@ export default function RegisterPage() {
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoPending, setDemoPending] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -20,6 +22,7 @@ export default function RegisterPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || demoPending) return;
     setLoading(true);
     setErr("");
     try {
@@ -93,7 +96,7 @@ export default function RegisterPage() {
                 {err}
               </div>
             )}
-            <button className="btn w-full" disabled={loading} type="submit">
+            <button className="btn w-full" disabled={loading || demoPending} type="submit">
               {loading ? "Creating..." : "Create account"}
             </button>
           </form>
@@ -101,9 +104,14 @@ export default function RegisterPage() {
           <div className="rounded-xl border border-accent/20 bg-accent/5 p-4">
             <p className="text-sm font-semibold text-text-primary">Just browsing?</p>
             <p className="mt-1 text-xs leading-5 text-text-secondary">Explore a sample library before creating your own account.</p>
-            <Link href="/login" className="btn-outline mt-3 block w-full text-center text-sm">
-              Try the demo
-            </Link>
+            <DemoLogin
+              className="btn-outline mt-3 w-full text-sm"
+              disabled={loading}
+              onPendingChange={(pending) => {
+                setDemoPending(pending);
+                if (pending) setErr("");
+              }}
+            />
           </div>
 
           <p className="text-sm text-text-secondary">

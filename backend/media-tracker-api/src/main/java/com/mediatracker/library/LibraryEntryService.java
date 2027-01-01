@@ -78,6 +78,7 @@ public class LibraryEntryService {
         return new LibraryDtos.View(
             entry.getId(),
             media.getId(),
+            media.getExternalId(),
             media.getTitle(),
             media.getKind(),
             media.getYear(),

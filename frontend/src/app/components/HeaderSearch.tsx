@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { useMediaSearch } from "@/hooks/useMediaSearch";
 import { useQuickAdd } from "./QuickAddProvider";
 import type { SearchItem, MediaKind } from "@/types";
 import Image from "next/image";
@@ -9,11 +9,9 @@ import Image from "next/image";
 export default function HeaderSearch() {
   const [expanded, setExpanded] = useState(false);
   const [q, setQ] = useState("");
-  const [results, setResults] = useState<SearchItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { results, loading, failed, retry } = useMediaSearch(q, "ALL", 6);
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickAdd = useQuickAdd();
 
   // Click outside to close
@@ -22,7 +20,6 @@ export default function HeaderSearch() {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         setExpanded(false);
         setQ("");
-        setResults([]);
       }
     }
     document.addEventListener("mousedown", handleClick);
@@ -34,32 +31,9 @@ export default function HeaderSearch() {
     if (expanded) inputRef.current?.focus();
   }, [expanded]);
 
-  // Debounced search
-  useEffect(() => {
-    if (!q.trim()) { setResults([]); return; }
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const data = await apiFetch<SearchItem[]>(
-          `/api/search?q=${encodeURIComponent(q)}&limit=6&kind=ALL`
-        );
-        setResults(Array.isArray(data) ? data : []);
-      } catch {
-        setResults([]);
-      } finally {
-        setLoading(false);
-      }
-    }, 300);
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [q]);
-
   function pick(item: SearchItem) {
     setExpanded(false);
     setQ("");
-    setResults([]);
     quickAdd?.openQuickAdd(item.kind as MediaKind, item);
   }
 
@@ -86,15 +60,20 @@ export default function HeaderSearch() {
           if (e.key === "Escape") {
             setExpanded(false);
             setQ("");
-            setResults([]);
           }
         }}
       />
 
       {/* Dropdown */}
-      {(results.length > 0 || loading) && (
+      {q.trim() && (
         <div className="absolute top-full mt-2 right-0 w-72 sm:w-80 rounded-xl border border-border bg-bg-elevated shadow-[0_8px_24px_rgba(0,0,0,0.4)] overflow-hidden z-50">
-          {loading && <div className="p-3 text-xs text-text-tertiary">Searching...</div>}
+          {!results.length && (
+            <div role="status" className="p-3 text-xs text-text-secondary">
+              {loading ? "Searching…" : failed ? (
+                <>Search unavailable. <button className="underline" onClick={retry}>Retry</button></>
+              ) : "No matches found."}
+            </div>
+          )}
           {results.map((it) => (
             <button
               key={`${it.kind}-${it.externalId ?? it.title}`}

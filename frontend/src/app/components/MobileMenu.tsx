@@ -33,20 +33,21 @@ export default function MobileMenu({ open, onClose, authed, onLogout }: MobileMe
 
   // Lock body scroll when open
   useEffect(() => {
-    if (open) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
+    if (!open) return;
+    const desktop = window.matchMedia("(min-width: 80rem)");
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    desktop.addEventListener("change", onClose);
     return () => {
-      document.body.style.overflow = "";
+      desktop.removeEventListener("change", onClose);
+      document.body.style.overflow = previousOverflow;
     };
-  }, [open]);
+  }, [open, onClose]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 sm:hidden">
+    <div className="fixed inset-0 z-50 xl:hidden">
       {/* Overlay */}
       <button className="absolute inset-0 bg-black/50" onClick={onClose} aria-label="Close menu" />
 

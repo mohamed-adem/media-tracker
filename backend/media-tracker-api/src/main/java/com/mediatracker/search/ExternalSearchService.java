@@ -1,7 +1,9 @@
 package com.mediatracker.search;
 
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -82,7 +84,7 @@ public class ExternalSearchService {
 
     private List<SearchItem> mapTmdbMovieResults(Map<?, ?> body, int limit) {
         List<SearchItem> out = new ArrayList<>();
-        List<Map<String, Object>> results = safeList(body, "results");
+        List<Map<String, Object>> results = resultList(body, "results");
         for (Map<String, Object> r : results) {
             String id = String.valueOf(r.get("id"));
             String title = getString(r, "title");
@@ -100,7 +102,7 @@ public class ExternalSearchService {
 
     private List<SearchItem> mapTmdbTvResults(Map<?, ?> body, int limit) {
         List<SearchItem> out = new ArrayList<>();
-        List<Map<String, Object>> results = safeList(body, "results");
+        List<Map<String, Object>> results = resultList(body, "results");
         for (Map<String, Object> r : results) {
             String id = String.valueOf(r.get("id"));
             String name = getString(r, "name");
@@ -118,7 +120,7 @@ public class ExternalSearchService {
 
     private List<SearchItem> mapRawgGameResults(Map<?, ?> body, int limit) {
         List<SearchItem> out = new ArrayList<>();
-        List<Map<String, Object>> results = safeList(body, "results");
+        List<Map<String, Object>> results = resultList(body, "results");
         for (Map<String, Object> r : results) {
             String id = String.valueOf(r.get("id"));
             String name = getString(r, "name");
@@ -133,7 +135,7 @@ public class ExternalSearchService {
 
     private List<SearchItem> mapOpenLibraryResults(Map<?, ?> body, int limit) {
         List<SearchItem> out = new ArrayList<>();
-        List<Map<String, Object>> docs = safeList(body, "docs");
+        List<Map<String, Object>> docs = resultList(body, "docs");
         for (Map<String, Object> d : docs) {
             String key = getString(d, "key");
             if (key == null || key.isBlank()) continue;
@@ -157,13 +159,12 @@ public class ExternalSearchService {
 
 
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> safeList(Map<?, ?> body, String key) {
-        if (body == null) return List.of();
-        Object raw = body.get(key);
-        if (raw instanceof List<?>) {
-            return (List<Map<String, Object>>) raw;
+    private List<Map<String, Object>> resultList(Map<?, ?> body, String key) {
+        Object raw = body == null ? null : body.get(key);
+        if (!(raw instanceof List<?> items) || items.stream().anyMatch(item -> !(item instanceof Map))) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Invalid search provider response");
         }
-        return List.of();
+        return (List<Map<String, Object>>) raw;
     }
 
     private String getString(Map<String, Object> map, String k) {
@@ -185,17 +186,16 @@ public class ExternalSearchService {
     }
 
     private Map<?, ?> fetch(WebClient.RequestHeadersSpec<?> request) {
-        try {
-            return request.retrieve()
-                .bodyToMono(Map.class)
-                .timeout(Duration.ofSeconds(4))
-                .retryWhen(Retry.backoff(1, Duration.ofMillis(150))
-                    .maxBackoff(Duration.ofMillis(750))
-                    .filter(this::retryable))
-                .block();
-        } catch (RuntimeException ignored) {
-            return Map.of();
-        }
+        // Fail through the cache proxy so only successful responses, including empty lists, are cached.
+        return request.retrieve()
+            .bodyToMono(Map.class)
+            .timeout(Duration.ofSeconds(4))
+            .retryWhen(Retry.backoff(1, Duration.ofMillis(150))
+                .maxBackoff(Duration.ofMillis(750))
+                .filter(this::retryable))
+            .onErrorMap(error -> new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE, "Search provider temporarily unavailable", error))
+            .block();
     }
 
     private boolean retryable(Throwable error) {

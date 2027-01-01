@@ -2,33 +2,22 @@ name: Keep Alive
 
 on:
   schedule:
-    - cron: '*/14 * * * *' # Every 14 minutes, keeps Render free tier (spin down after 15m) awake
-  workflow_dispatch: # Allow manual trigger
+    - cron: '7,17,27,37,47,57 * * * *'
+  workflow_dispatch:
+
+permissions: {}
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
       - name: Ping Backend
         env:
           URL: ${{ secrets.BACKEND_URL }}
         run: |
-          # Strip trailing slash from URL if present
-          URL=${URL%/}
-          
-          if [ -z "$URL" ]; then
-            echo "BACKEND_URL secret not set. Skipping ping."
-            echo "Please set BACKEND_URL in Repository Settings -> Secrets -> Actions"
-            exit 0
-          fi
-          
-          echo "Pinging $URL/api/health..."
-          # -L: Follow redirects
-          # -A: User-Agent (avoid WAF blocking)
-          status_code=$(curl -L -A "GitHubActionKeepAlive/1.0" -o /dev/null -s -w "%{http_code}\n" "$URL/api/health")
-          if [ "$status_code" != "200" ]; then
-            echo "Ping failed with status $status_code"
-            exit 1
-          else
-            echo "Ping successful (200 OK)"
-          fi
+          : "${URL:?Set BACKEND_URL in repository secrets}"
+          status=$(curl --silent --show-error --location --max-time 90 --retry 1 \
+            --output /dev/null --write-out '%{http_code}' "${URL%/}/api/health")
+          echo "Health check returned HTTP $status"
+          test "$status" = 200

@@ -9,6 +9,7 @@ import com.mediatracker.media.Review;
 import com.mediatracker.media.ReviewRepository;
 import com.mediatracker.user.User;
 import com.mediatracker.user.UserRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -71,18 +72,14 @@ public class RecommendationController {
             .filter(review -> review.getRating().compareTo(new BigDecimal("4.0")) >= 0)
             .map(review -> review.getMedia().getKind())
             .collect(Collectors.toSet());
-        Set<UUID> publicFriendMedia = entries.findByUserIdInAndPrivateEntryFalse(friendIds).stream()
-            .map(entry -> entry.getMedia().getId())
-            .collect(Collectors.toSet());
 
         Map<UUID, String> names = users.findAllById(friendIds).stream()
             .collect(Collectors.toMap(User::getId, User::getDisplayName));
         Map<UUID, Candidate> candidates = new HashMap<>();
-        for (Review review : reviews.findTop50ByUserIdInOrderByUpdatedAtDesc(friendIds)) {
+        for (Review review : reviews.findLatestPublicReviews(friendIds, PageRequest.of(0, 50))) {
             MediaItem media = review.getMedia();
             if (review.getRating().compareTo(new BigDecimal("4.0")) < 0
-                || ownedMediaIds.contains(media.getId())
-                || !publicFriendMedia.contains(media.getId())) {
+                || ownedMediaIds.contains(media.getId())) {
                 continue;
             }
             Candidate candidate = candidates.computeIfAbsent(media.getId(), ignored -> new Candidate(media));

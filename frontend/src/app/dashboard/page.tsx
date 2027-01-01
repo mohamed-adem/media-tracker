@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { DEMO_EMAIL } from "@/lib/auth";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { useQuickAdd } from "@/app/components/QuickAddProvider";
 import { StatCardSkeleton } from "@/app/components/LoadingSkeleton";
@@ -10,12 +11,14 @@ import FriendActivity from "@/app/components/FriendActivity";
 import type { Me, LibraryEntry, FeedItem } from "@/types";
 
 export default function DashboardPage() {
-  const { loading: authLoading } = useRequireAuth();
+  const { authed, loading: authLoading } = useRequireAuth();
   const quickAdd = useQuickAdd();
 
   const [me, setMe] = useState<Me | null>(null);
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
-  const [feed, setFeed] = useState<FeedItem[]>([]);
+  const [feed, setFeed] = useState<FeedItem[] | null>(null);
+  const [feedFailed, setFeedFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
@@ -27,26 +30,33 @@ export default function DashboardPage() {
   }, [quickAdd]);
 
   useEffect(() => {
-    if (authLoading) return;
-    (async () => {
-      try {
-        setErr(null);
-        setLoading(true);
-        const [u, mine, f] = await Promise.all([
-          apiFetch<Me>("/api/users/me"),
-          apiFetch<LibraryEntry[]>("/api/library"),
-          apiFetch<FeedItem[]>("/api/feed"),
-        ]);
-        setMe(u);
-        setEntries(mine);
-        setFeed(f);
-      } catch (e: unknown) {
-        setErr(e instanceof Error ? e.message : "Failed to load dashboard");
-      } finally {
+    if (!authed) return;
+    let active = true;
+    setErr(null);
+    setLoading(true);
+    setFeed(null);
+    setFeedFailed(false);
+
+    apiFetch<Me>("/api/users/me")
+      .then(user => { if (active) setMe(user); })
+      .catch(() => { if (active) setMe(null); });
+
+    apiFetch<LibraryEntry[]>("/api/library")
+      .then(library => {
+        if (!active) return;
+        setEntries(library);
         setLoading(false);
-      }
-    })();
-  }, [authLoading]);
+      })
+      .catch(() => {
+        if (active) setErr("We couldn’t load your library.");
+      });
+
+    apiFetch<FeedItem[]>("/api/feed")
+      .then(items => { if (active) setFeed(items); })
+      .catch(() => { if (active) setFeedFailed(true); });
+
+    return () => { active = false; };
+  }, [authed, attempt]);
 
   const stats = useMemo(() => {
     const counts = { MOVIE: 0, SHOW: 0, GAME: 0, BOOK: 0 };
@@ -73,7 +83,13 @@ export default function DashboardPage() {
     };
   }, [entries]);
 
-  if (authLoading) return null;
+  if (authLoading || !authed) return <p role="status">Checking your session…</p>;
+  if (err) return (
+    <div className="card space-y-4">
+      <p role="alert">{err}</p>
+      <button className="btn-outline" onClick={() => setAttempt(n => n + 1)}>Try again</button>
+    </div>
+  );
 
   return (
     <div className="space-y-8 animate-fade-in-up">
@@ -82,7 +98,7 @@ export default function DashboardPage() {
         <div className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-accent/90" />
         <div className="relative grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#f58b76]">Your library</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#f58b76]">{me?.email.toLowerCase() === DEMO_EMAIL ? "Demo library" : "Collection overview"}</p>
             <h1 className="mt-4 max-w-2xl font-serif text-4xl leading-tight sm:text-5xl">
               {me ? `Welcome back, ${me.displayName}.` : "Your library"}
             </h1>
@@ -107,8 +123,6 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {err && <div className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>}
-
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="space-y-5">
           <div className="rule-title">
@@ -116,7 +130,9 @@ export default function DashboardPage() {
               <p className="eyebrow">Library</p>
               <h2 className="mt-1 font-serif text-3xl">Recently updated</h2>
             </div>
-            <span className="text-sm text-text-tertiary">{entries.length} entries</span>
+            <span role="status" className="text-sm text-text-tertiary">
+              {loading ? "Loading library…" : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}
+            </span>
           </div>
           <CollectionGrid
             entries={entries}
@@ -133,7 +149,11 @@ export default function DashboardPage() {
               <h2 className="mt-1 font-serif text-2xl">Activity</h2>
             </div>
           </div>
-          <FriendActivity items={feed} loading={loading} maxItems={6} />
+          {feedFailed ? (
+            <p role="status" className="text-sm text-text-secondary">Friend activity is temporarily unavailable.</p>
+          ) : (
+            <FriendActivity items={feed ?? []} loading={feed === null} maxItems={6} />
+          )}
         </aside>
       </div>
     </div>

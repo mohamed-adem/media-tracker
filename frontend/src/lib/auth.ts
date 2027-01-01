@@ -2,16 +2,40 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
 const ACCESS_KEY = "accessToken";
 const REFRESH_KEY = "refreshToken";
+const SESSION_CHANGE = "session:changed";
+export const DEMO_EMAIL = "demo@mediatracker.app";
+
+// Display only. The API is responsible for verifying the token and authorizing requests.
+export function isDemoToken(token: string | null): boolean {
+  const payload = token?.split(".")[1];
+  if (!payload) return false;
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return claims.email?.toLowerCase() === DEMO_EMAIL;
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeToSession(onChange: () => void) {
+  window.addEventListener(SESSION_CHANGE, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(SESSION_CHANGE, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
 
 export function saveTokens(accessToken: string, refreshToken: string) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(ACCESS_KEY, accessToken);
   localStorage.setItem(REFRESH_KEY, refreshToken);
+  setAccessToken(accessToken);
 }
 
 export function setAccessToken(accessToken: string) {
   if (typeof window === "undefined") return;
   localStorage.setItem(ACCESS_KEY, accessToken);
+  window.dispatchEvent(new Event(SESSION_CHANGE));
 }
 
 export function loadAccessToken(): string | null {
@@ -34,6 +58,7 @@ export function logout() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  window.dispatchEvent(new Event(SESSION_CHANGE));
 }
 
 
