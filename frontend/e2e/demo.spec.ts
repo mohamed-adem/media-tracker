@@ -57,6 +57,7 @@ test("the registration demo button opens the same collection and sign-out clears
   await page.getByRole("button", { name: "Try the demo" }).click();
   await expect(page.getByText("1 entry")).toBeVisible();
   await expect(page.getByText("Shared demo")).toBeVisible();
+  await page.getByRole("button", { name: "Account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
   await expect(page.getByText("Shared demo")).toHaveCount(0);
@@ -141,13 +142,12 @@ test("header search can retry a provider failure without changing the query", as
   const result = { title: "Dune", externalId: "123", kind: "BOOK", year: 1965 };
   await page.route("**/api/search?*", route => route.fulfill({ json: [result] }));
   await page.route("**/api/search?*", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByPlaceholder("Search media...").fill("Dune");
+  await page.getByLabel("Search media").fill("Dune");
   const retry = page.waitForRequest("**/api/search?*");
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   const params = new URL((await retry).url()).searchParams;
   expect(Object.fromEntries(params)).toMatchObject({ q: "Dune", limit: "6", kind: "ALL" });
-  await expect(page.getByRole("button", { name: /Dune.*1965.*BOOK/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Dune.*Book, 1965/ })).toBeVisible();
 });
 
 test("quick add cancels an outdated search when a newer query arrives", async ({ page }) => {
@@ -157,8 +157,8 @@ test("quick add cancels an outdated search when a newer query arrives", async ({
     json: [{ title: "Arrival", externalId: "321", kind: "MOVIE" }],
   }));
   await page.route("**/api/search?*", first.resolve, { times: 1 });
-  await page.getByRole("button", { name: "Add something new" }).click();
-  const input = page.getByPlaceholder("Search and pick...");
+  await page.getByRole("button", { name: "Add title" }).click();
+  const input = page.getByPlaceholder("Search movies by title");
   await input.fill("Dune");
   const outdated = await first.promise;
   const channel = new URL(outdated.request().url()).searchParams.get("channel");
@@ -169,5 +169,5 @@ test("quick add cancels an outdated search when a newer query arrives", async ({
   await canceled;
   const params = new URL((await replacement).url()).searchParams;
   expect(Object.fromEntries(params)).toMatchObject({ q: "Arrival", channel });
-  await expect(page.getByRole("button", { name: /Arrival.*MOVIE/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Arrival.*Movie/ })).toBeVisible();
 });

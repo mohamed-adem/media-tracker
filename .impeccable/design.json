@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T23:20:27.166607+00:00",
+  "title": "Design System: Media Tracker",
+  "extensions": {
+    "shadows": [
+      {
+        "name": "floating",
+        "value": "0 12px 32px rgb(16 20 28 / 0.18)",
+        "purpose": "Menus and search results"
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Sheets and progress fill"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action.",
+      "html": "<button class=\"ds-btn\">Add title</button>",
+      "css": ".ds-btn{font:600 16px Cabin,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:6px;cursor:pointer;background:#10141c;color:#fff}.ds-btn:hover,.ds-btn:active{background:#434b59}.ds-btn:focus-visible{outline:3px solid #10141c;outline-offset:2px}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "description": "The second action.",
+      "html": "<button class=\"ds-out\">Edit profile</button>",
+      "css": ".ds-out{font:600 16px Cabin,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:6px;cursor:pointer;background:#fff;color:#10141c;box-shadow:inset 0 0 0 1.5px #7d8797}.ds-out:hover,.ds-out:active{box-shadow:inset 0 0 0 2px #10141c}.ds-out:focus-visible{outline:3px solid #10141c;outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text field.",
+      "html": "<input class=\"ds-in\" aria-label=\"Title\" placeholder=\"Search to add a title\">",
+      "css": ".ds-in{font:16px Cabin,sans-serif;min-height:44px;padding:8px 12px;border:1.5px solid #7d8797;border-radius:6px;color:#10141c}.ds-in:hover{border-color:#10141c}.ds-in:focus-visible{outline:3px solid #10141c;outline-offset:2px}"
+    },
+    {
+      "name": "Type Tag",
+      "kind": "chip",
+      "description": "Type and year on the type's ink.",
+      "html": "<span class=\"ds-tag\">Movie, 2010</span>",
+      "css": ".ds-tag{font:600 14px Cabin,sans-serif;background:#ff9446;color:#10141c;border-radius:4px;padding:2px 8px}"
+    },
+    {
+      "name": "Progress Field",
+      "kind": "custom",
+      "description": "Type ink filled by exact progress.",
+      "html": "<div class=\"ds-now\"><span>Show, 2022</span><strong>Severance</strong><b>6 of 10</b></div>",
+      "css": ".ds-now{font:16px Cabin,sans-serif;display:grid;gap:8px;padding:20px;border-radius:10px;color:#fff;background:linear-gradient(90deg,#1d37a0 60%,#2b4fd8 60%)}.ds-now strong{font-size:40px;line-height:1}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Color-Coded Paperbacks",
+    "overview": "Each media type owns one flat ink, the way a paperback series colors its spines. A title's color says what it is, and a darker tone of the same ink fills its band or panel by exactly the progress made. Everything else stays quiet: cool light ground, white surfaces, near-black ink, one typeface.\n\nThe app is a tool people open for a few seconds, so state comes before decoration. The dark poster wall and the cream editorial page were both rejected.",
+    "keyCharacteristics": [
+      "Four type inks, used only for type and progress",
+      "Covers at 2:3, always beside or under a colored title field",
+      "Ink for every action, focus ring and badge",
+      "Flat surfaces separated by tone, not shadow"
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Blue, orange, green and red mean show, movie, game and book. Never use them for buttons, focus, badges or decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Honest Fill Rule",
+        "body": "The darker tone appears only as progress, at the exact share done. Unknown totals leave the field unfilled.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink on Orange Rule",
+        "body": "Movie orange carries ink text. The other three inks carry white.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** put the type color on the title field and keep the cover beside or below it.",
+      "**Do** name the type in words wherever its color appears alone, so color is never the only signal.",
+      "**Do** keep touch targets at least 44px high.",
+      "**Do** open editing in the sheet: from the bottom on phones, from the right from 768px."
+    ],
+    "donts": [
+      "**Don't** tint, blend or fade the four inks.",
+      "**Don't** add labels above headings, icon glyphs from fonts or emoji. Icons are 2px stroke SVGs in `Icon.tsx`.",
+      "**Don't** put a card inside a card.",
+      "**Don't** animate page load. Motion marks a state change only."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "38a353de6cc64c90e374d0bb9a4ba23108c0dc6f448046d6239d1ebbb2bec7ff"
+  }
+}

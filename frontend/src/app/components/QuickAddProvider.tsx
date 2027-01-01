@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, useRef } from "react";
-import Modal from "./Modal";
+import Sheet from "./Sheet";
+import Cover from "./Cover";
+import KindTag from "./KindTag";
 import MediaSearchBox from "./MediaSearchBox";
 import { StarRating } from "./StarRating";
 import { apiFetch } from "@/lib/api";
 import type { LibraryEntry, LibraryStatus, MediaKind, SearchItem } from "@/types";
-import Image from "next/image";
+import { KINDS, KIND_PLURAL, STATUSES, STATUS_LABEL, tracksProgress as statusTracksProgress } from "@/lib/media";
 
 type QuickAddContextType = {
   openQuickAdd: (kind?: MediaKind, preselected?: SearchItem) => void;
@@ -68,7 +70,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
     return () => { listenersRef.current.delete(cb); };
   }, []);
 
-  const tracksProgress = status === "IN_PROGRESS" || status === "PAUSED";
+  const tracksProgress = statusTracksProgress(status);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -106,106 +108,83 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {show && (
-        <Modal onClose={() => setShow(false)} title="Add to library">
+        <Sheet onClose={() => setShow(false)} title="Add to library">
           {!selection ? (
-            <div className="space-y-3">
-              <select className="input" aria-label="Media type" value={kind} onChange={(e) => setKind(e.target.value as MediaKind)}>
-                <option value="MOVIE">Movie</option>
-                <option value="SHOW">TV Show</option>
-                <option value="GAME">Game</option>
-                <option value="BOOK">Book</option>
-              </select>
-              <MediaSearchBox
-                kind={kind}
-                placeholder="Search and pick..."
-                onPick={(it) => {
-                  setSelection({
-                    kind: (it.kind ?? kind) as MediaKind,
-                    externalId: it.externalId,
-                    title: it.title,
-                    year: it.year ?? null,
-                    posterUrl: it.posterUrl ?? null,
-                  });
-                }}
-              />
+            <div className="space-y-4">
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Media type">
+                {KINDS.map((value) => (
+                  <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)} className={`kind-${value} min-h-11 rounded-md font-semibold ${kind === value ? "bg-(--kind) text-(--on-kind)" : "bg-ground hover:bg-sunken"}`}>
+                    {KIND_PLURAL[value]}
+                  </button>
+                ))}
+              </div>
+              <MediaSearchBox kind={kind} placeholder={`Search ${KIND_PLURAL[kind].toLowerCase()} by title`} onPick={(item) => setSelection({ ...item, kind: item.kind ?? kind })} />
             </div>
           ) : (
-            <form onSubmit={submit} className="space-y-4">
-              <div className="flex items-center gap-3">
-                {selection.posterUrl ? (
-                  <div className="relative h-20 w-14 flex-none overflow-hidden rounded-xl">
-                    <Image src={selection.posterUrl} alt="" fill sizes="56px" className="object-cover" />
-                  </div>
-                ) : (
-                  <div className="w-14 h-20 rounded-lg bg-bg-hover flex-none flex items-center justify-center text-text-tertiary text-xl">🎬</div>
-                )}
-                <div className="flex-1">
-                  <div className="font-medium text-text-primary">
-                    {selection.title}{selection.year ? ` (${selection.year})` : ""}
-                  </div>
-                  <div className="mt-1 text-xs font-bold uppercase tracking-wider text-text-tertiary">{selection.kind}</div>
+            <form onSubmit={submit} className="space-y-5">
+              <div className="flex items-start gap-4">
+                <div className="relative h-28 w-[4.75rem] flex-none overflow-hidden rounded-md"><Cover src={selection.posterUrl} kind={selection.kind} sizes="76px" /></div>
+                <div className="min-w-0 flex-1">
+                  <p className="mb-2 text-lg font-bold leading-tight">{selection.title}</p>
+                  <KindTag kind={selection.kind} year={selection.year} />
                 </div>
-                <button type="button" className="btn-ghost text-xs" onClick={() => setSelection(null)}>Change</button>
+                <button type="button" className="btn-quiet" onClick={() => setSelection(null)}>Change</button>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-text-secondary">
-                  Library status
-                  <select
-                    className="input mt-1 normal-case tracking-normal"
-                    value={status}
-                    onChange={(event) => {
-                      const nextStatus = event.target.value as LibraryStatus;
-                      setStatus(nextStatus);
-                      if (nextStatus !== "COMPLETED") setAddReview(false);
-                    }}
-                  >
-                    <option value="PLANNED">Want to start</option>
-                    <option value="IN_PROGRESS">In progress</option>
-                    <option value="COMPLETED">Completed</option>
-                    <option value="PAUSED">Paused</option>
-                    <option value="DROPPED">Dropped</option>
-                  </select>
-                </label>
-                <label className="flex items-center gap-2 self-end rounded-xl border border-ink/15 px-3 py-3 text-sm text-text-secondary">
+              <label className="field">
+                Library status
+                <select
+                  className="input mt-1.5 font-normal"
+                  value={status}
+                  onChange={(event) => {
+                    const nextStatus = event.target.value as LibraryStatus;
+                    setStatus(nextStatus);
+                    if (nextStatus !== "COMPLETED") setAddReview(false);
+                  }}
+                >
+                  {STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}
+                </select>
+              </label>
+              {tracksProgress && (
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="field">
+                    Current progress
+                    <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0" step="0.1" value={progressCurrent} onChange={(event) => setProgressCurrent(event.target.value)} />
+                  </label>
+                  <label className="field">
+                    Total, if known
+                    <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0.1" step="0.1" value={progressTotal} onChange={(event) => setProgressTotal(event.target.value)} />
+                  </label>
+                </div>
+              )}
+              <div>
+                <label className="check">
                   <input type="checkbox" checked={privateEntry} onChange={(event) => setPrivateEntry(event.target.checked)} />
                   Keep this entry private
                 </label>
-              </div>
-              {tracksProgress && (
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-text-secondary">
-                    Current progress
-                    <input className="input mt-1" type="number" min="0" step="0.1" value={progressCurrent} onChange={(event) => setProgressCurrent(event.target.value)} />
+                {status === "COMPLETED" && (
+                  <label className="check">
+                    <input type="checkbox" checked={addReview} onChange={(event) => setAddReview(event.target.checked)} />
+                    Add a rating and review now
                   </label>
-                  <label className="space-y-1 text-xs font-bold uppercase tracking-wider text-text-secondary">
-                    Total, if known
-                    <input className="input mt-1" type="number" min="0.1" step="0.1" value={progressTotal} onChange={(event) => setProgressTotal(event.target.value)} />
+                )}
+              </div>
+              {addReview && (
+                <div className="space-y-4">
+                  <StarRating value={rating} onChange={setRating} />
+                  <label className="field">
+                    Your review
+                    <textarea className="input mt-1.5 min-h-28 font-normal" maxLength={4000} placeholder="What stayed with you? (optional)" value={body} onChange={(e) => setBody(e.target.value)} />
                   </label>
                 </div>
               )}
-              {status === "COMPLETED" && (
-                <label className="flex items-center gap-2 rounded-xl border border-ink/15 px-3 py-3 text-sm font-semibold text-text-primary">
-                  <input type="checkbox" checked={addReview} onChange={(event) => setAddReview(event.target.checked)} />
-                  Add a rating and review now
-                </label>
-              )}
-              {addReview && (
-                <>
-              <div className="space-y-1">
-                <span className="block text-xs font-bold uppercase tracking-wider text-text-secondary">Your rating</span>
-                <StarRating value={rating} onChange={setRating} />
-              </div>
-              <textarea className="input min-h-[80px]" maxLength={4000} aria-label="Your review" placeholder="Your thoughts..." value={body} onChange={(e) => setBody(e.target.value)} />
-                </>
-              )}
-              {error && <div role="alert" className="rounded-lg bg-danger-muted px-3 py-2 text-sm text-danger">{error}</div>}
-              <div className="flex justify-end gap-2">
-                <button type="button" className="btn-ghost" onClick={() => setShow(false)} disabled={busy}>Cancel</button>
-                <button type="submit" className="btn" disabled={busy}>{busy ? "Saving..." : "Add to library"}</button>
+              {error && <p role="alert" className="error-note">{error}</p>}
+              <div className="flex gap-2">
+                <button type="submit" className="btn flex-1" disabled={busy}>{busy ? "Saving…" : "Add to library"}</button>
+                <button type="button" className="btn-outline" onClick={() => setShow(false)} disabled={busy}>Cancel</button>
               </div>
             </form>
           )}
-        </Modal>
+        </Sheet>
       )}
     </QuickAddContext.Provider>
   );

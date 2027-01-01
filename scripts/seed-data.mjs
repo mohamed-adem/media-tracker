@@ -154,7 +154,7 @@ const MEDIA_CATALOG = [
     externalId: 'OL1028723W',
     title: 'Dune',
     year: 1965,
-    posterUrl: 'https://covers.openlibrary.org/b/id/9251896-L.jpg',
+    posterUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg',
     reviews: [
       { rating: 5.0, body: 'The pinnacle of sci-fi world-building. Politics, ecology, and religion woven seamlessly.' },
       { rating: 4.5, body: 'A dense but extraordinarily rewarding read. Paul Atreides is a fascinating protagonist.' }
@@ -176,7 +176,7 @@ const MEDIA_CATALOG = [
     externalId: 'OL21637762W',
     title: 'Project Hail Mary',
     year: 2021,
-    posterUrl: 'https://covers.openlibrary.org/b/id/10523450-L.jpg',
+    posterUrl: 'https://covers.openlibrary.org/b/id/11200092-L.jpg',
     reviews: [
       { rating: 5.0, body: 'Andy Weir strikes gold again! Rocky and Ryland Grace\'s friendship is heart-warming sci-fi magic.' },
       { rating: 4.5, body: 'Fast-paced, scientifically clever, and incredibly funny.' }
@@ -306,15 +306,31 @@ const SAMPLE_PROGRESS = {
   status: 'COMPLETED', progressCurrent: 1, progressTotal: 1,
   startedAt: '2024-02-01', completedAt: '2024-02-15', privateEntry: false
 };
+const unfinished = (status, progressCurrent = null, progressTotal = null) => ({
+  status, progressCurrent, progressTotal,
+  startedAt: status === 'PLANNED' ? null : '2024-02-01', completedAt: null, privateEntry: false
+});
+// The demo account shows every stage of a title. Other sample profiles have finished everything.
+const DEMO_UNFINISHED = {
+  'Severance': unfinished('IN_PROGRESS', 6, 10),
+  'Dune': unfinished('IN_PROGRESS', 212, 688),
+  'Hollow Knight': unfinished('IN_PROGRESS', 18, 40),
+  'Elden Ring': unfinished('PAUSED', 31, 60),
+  'Arcane': unfinished('PLANNED'),
+  'Project Hail Mary': unfinished('PLANNED')
+};
 
 function libraryPayload(userIndex, itemIndex, media) {
   const { kind, externalId, title, year, posterUrl } = media;
+  const progress = userIndex === 0 ? DEMO_UNFINISHED[title] : null;
+  // Saving a review completes a title, so unfinished samples have none.
+  if (progress) return { kind, externalId, title, year, posterUrl, ...progress, rating: null, reviewBody: null };
   const { rating, body } = reviewFor(userIndex, itemIndex, media);
   return { kind, externalId, title, year, posterUrl, ...SAMPLE_PROGRESS, rating, reviewBody: body };
 }
 
 function matches(actual, expected) {
-  return actual && Object.entries(expected).every(([field, value]) => actual[field] === value);
+  return actual && Object.entries(expected).every(([field, value]) => (actual[field] ?? null) === value);
 }
 
 function findMedia(rows, { kind, externalId }) {
@@ -347,6 +363,10 @@ async function seedDemoList(api, reset = false) {
   return list.id;
 }
 
+function progressOf(sample) {
+  return Object.fromEntries(Object.keys(SAMPLE_PROGRESS).map(field => [field, sample[field]]));
+}
+
 async function restoreLibrary(api) {
   const rows = await api('/api/library');
   if (rows.some(row => !Object.hasOwn(row, 'externalId'))) {
@@ -355,16 +375,20 @@ async function restoreLibrary(api) {
   for (const [index, media] of MEDIA_CATALOG.entries()) {
     const row = findMedia(rows, media);
     const sample = libraryPayload(0, index, media);
-    if (!row) {
+    // Adding a title refreshes its cover, and only removing an entry clears its review.
+    const replace = row && (row.posterUrl !== sample.posterUrl || (sample.rating === null && row.rating != null));
+    if (replace) await api(`/api/library/${row.id}`, 'DELETE');
+    if (!row || replace) {
       await api('/api/library', 'POST', sample);
       continue;
     }
     const path = `/api/library/${row.id}`;
     // Replace a visitor's review before restoring public visibility.
-    if (row.rating !== sample.rating || row.reviewBody !== sample.reviewBody) {
+    if (!matches(row, { rating: sample.rating, reviewBody: sample.reviewBody })) {
       await api(`${path}/review`, 'PUT', { rating: sample.rating, body: sample.reviewBody });
     }
-    if (!matches(row, SAMPLE_PROGRESS)) await api(path, 'PATCH', SAMPLE_PROGRESS);
+    const progress = progressOf(sample);
+    if (!matches(row, progress)) await api(path, 'PATCH', progress);
   }
 }
 
@@ -372,8 +396,7 @@ async function restoreLibrary(api) {
 async function verifyAndPrune(api, listId) {
   const rows = await api('/api/library');
   for (const [index, media] of MEDIA_CATALOG.entries()) {
-    const { rating, reviewBody } = libraryPayload(0, index, media);
-    if (!matches(findMedia(rows, media), { ...SAMPLE_PROGRESS, rating, reviewBody })) {
+    if (!matches(findMedia(rows, media), libraryPayload(0, index, media))) {
       throw new Error(`Demo entry verification failed for ${media.title}`);
     }
   }
@@ -531,10 +554,10 @@ async function main() {
 
       if (res.ok) {
         entryCount++;
-        reviewCount++;
+        if (payload.rating !== null) reviewCount++;
       } else if (res.status === 409) {
         const existing = existingByTitle.get(`${media.kind}:${media.title}`);
-        if (existing) {
+        if (existing && payload.rating !== null) {
           const updateReview = await apiRequest(`/api/library/${existing.id}/review`, {
             method: 'PUT',
             headers: { Authorization: `Bearer ${user.token}` },

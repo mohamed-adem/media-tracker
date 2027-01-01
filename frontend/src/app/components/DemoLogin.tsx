@@ -54,12 +54,12 @@ export default function DemoLogin({ className, disabled, onPendingChange }: Prop
         {pending ? "Opening demo…" : state === "failed" ? "Retry demo" : "Try the demo"}
       </button>
       {state === "slow" && (
-        <p role="status" className="mt-2 w-full text-sm text-text-secondary">
+        <p role="status" className="mt-2 w-full text-ink-2">
           Still connecting. If the server was idle, startup can take about a minute.
         </p>
       )}
       {state === "failed" && (
-        <p role="alert" className="mt-2 w-full text-sm text-danger">
+        <p role="alert" className="mt-2 w-full font-medium text-danger">
           We couldn’t open the sample library. Please try again.
         </p>
       )}

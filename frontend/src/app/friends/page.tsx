@@ -5,9 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { apiFetch, getJSON, postJSON } from "@/lib/api";
 import { currentUserId, loadAccessToken } from "@/lib/auth";
 import { useRequireAuth } from "@/hooks/useAuth";
-import { FriendCardSkeleton } from "@/app/components/LoadingSkeleton";
+import Avatar from "@/app/components/Avatar";
+import { RowsSkeleton } from "@/app/components/LoadingSkeleton";
 import EmptyState from "@/app/components/EmptyState";
 import LoadError from "@/app/components/LoadError";
+import { shortDate } from "@/lib/media";
 import type { FriendView, IncomingRequest, UserResult } from "@/types";
 
 export default function FriendsPage() {
@@ -137,175 +139,102 @@ export default function FriendsPage() {
   if (authLoading) return null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 animate-fade-in-up">
-      <div className="flex items-end justify-between gap-5 border-b border-ink/15 pb-6">
-        <div>
-          <p className="eyebrow">Friends</p>
-          <h1 className="mt-2 font-serif text-4xl sm:text-5xl">Find people you know.</h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-text-secondary">Add friends to see the public ratings and reviews they share.</p>
+    <div>
+      <div className="mb-6">
+        <div className="flex min-h-11 items-center justify-between gap-4">
+          <h1 className="heading">Friends</h1>
+          <button type="button" className="btn-quiet" onClick={refreshAll} disabled={busy}>Refresh</button>
         </div>
-        <button className="btn-outline text-sm" onClick={refreshAll} disabled={busy}>
-          Refresh
-        </button>
+        {err && <p role="alert" className="error-note mt-3">{err}</p>}
       </div>
 
-      {err && (
-        <div role="alert" className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>
-      )}
-
-      {/* Search */}
-      <section className="card-dark space-y-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#f58b76]">Search</p>
-          <h2 className="mt-1 font-serif text-2xl">Find a friend</h2>
-        </div>
+      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-14">
+      <section className="lg:col-start-2">
+        <h2 className="subheading mb-3">Find a friend</h2>
         <form onSubmit={searchUsers} className="flex gap-2">
-          <input
-            className="input flex-1 !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/65"
-            placeholder="Search by name or full email..."
-            aria-label="Search by name or full email"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <button
-            className="btn !bg-paper !text-ink !shadow-none hover:!bg-accent hover:!text-white"
-            type="submit"
-            disabled={!query.trim() || busy}
-          >
-            Search
-          </button>
+          <input className="input flex-1" placeholder="Name or full email" aria-label="Search by name or full email" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button className="btn" type="submit" disabled={!query.trim() || busy}>Find</button>
         </form>
-
         {results?.length === 0 && (
-          <p role="status" className="text-sm text-paper/65">No one found for “{searchedFor}”. Try another name, or their full email address.</p>
+          <p role="status" className="mt-3 text-ink-2">No one found for “{searchedFor}”. Try another name, or their full email address.</p>
         )}
         {results && results.length > 0 && (
-          <div className="space-y-2">
+          <ul className="panel mt-3 divide-y">
             {results.map((u) => (
-              <div key={u.id} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-[#f58b76] font-semibold text-sm">
-                    {u.displayName.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <Link href={`/profile/${u.id}`} className="font-medium text-paper hover:text-[#f58b76]">{u.displayName}</Link>
-                  </div>
-                </div>
+              <PersonRow key={u.id} id={u.id} name={u.displayName}>
                 {relationship(u.id) ? (
-                  <span className="px-3 text-xs font-semibold text-paper/65">{relationship(u.id)}</span>
+                  <span className="px-3 font-medium text-ink-2">{relationship(u.id)}</span>
                 ) : incoming.some((request) => request.requesterId === u.id) ? (
-                  <button className="btn-outline !border-white/20 !bg-white/10 !text-paper text-xs" onClick={() => acceptRequest(u.id)} disabled={busy}>
-                    Accept request
-                  </button>
+                  <button type="button" className="btn" onClick={() => acceptRequest(u.id)} disabled={busy}>Accept request</button>
                 ) : (
-                  <button className="btn-outline !border-white/20 !bg-white/10 !text-paper text-xs" onClick={() => sendRequest(u.id)} disabled={busy}>
-                    Add friend
-                  </button>
+                  <button type="button" className="btn-outline" onClick={() => sendRequest(u.id)} disabled={busy}>Add friend</button>
                 )}
-              </div>
+              </PersonRow>
             ))}
-          </div>
+          </ul>
         )}
       </section>
 
-      {/* Incoming requests */}
+      <div className="space-y-10 lg:col-start-1 lg:row-start-1">
       {incoming.length > 0 && (
-        <section className="card-glass space-y-3 border-l-4 border-l-accent">
-          <h2 className="text-lg font-semibold">
-            Incoming requests
-            <span className="ml-2 text-xs bg-accent text-bg-base px-2 py-0.5 rounded-full">
-              {incoming.length}
-            </span>
-          </h2>
-          {incoming.map((req) => (
-            <div key={req.requesterId} className="rounded-xl bg-bg-hover/50 p-3 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent-hover font-semibold text-sm">
-                  {req.requesterDisplayName.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <Link href={`/profile/${req.requesterId}`} className="font-medium text-text-primary hover:text-accent">{req.requesterDisplayName}</Link>
-                  <div className="text-xs text-text-tertiary">
-                    {new Date(req.createdAt).toLocaleDateString()}
-                  </div>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button className="btn text-xs" onClick={() => acceptRequest(req.requesterId)} disabled={busy}>
-                  Accept
-                </button>
-                <button className="btn-ghost text-xs" onClick={() => declineRequest(req.requesterId)} disabled={busy}>
-                  Decline
-                </button>
-              </div>
-            </div>
-          ))}
+        <section>
+          <h2 className="subheading mb-3">{incoming.length === 1 ? "Someone wants to be friends" : `${incoming.length} people want to be friends`}</h2>
+          <ul className="panel divide-y">
+            {incoming.map((req) => (
+              <PersonRow key={req.requesterId} id={req.requesterId} name={req.requesterDisplayName} detail={`Asked ${shortDate(req.createdAt)}`}>
+                <button type="button" className="btn" onClick={() => acceptRequest(req.requesterId)} disabled={busy}>Accept</button>
+                <button type="button" className="btn-quiet" onClick={() => declineRequest(req.requesterId)} disabled={busy}>Decline</button>
+              </PersonRow>
+            ))}
+          </ul>
         </section>
       )}
 
-      {/* Outgoing pending */}
-      {outgoingPending.length > 0 && (
-        <section className="card-glass space-y-3">
-          <h2 className="text-lg font-semibold">Outgoing requests</h2>
-          {outgoingPending.map((f) => (
-            <div key={f.friendId} className="rounded-xl bg-bg-hover/50 p-3 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-warning/20 flex items-center justify-center text-warning font-semibold text-sm">
-                  {f.friendDisplayName.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <Link href={`/profile/${f.friendId}`} className="font-medium text-text-primary hover:text-accent">{f.friendDisplayName}</Link>
-                  <div className="text-xs text-text-tertiary">
-                    Sent {new Date(f.createdAt).toLocaleDateString()}
-                  </div>
-                </div>
-              </div>
-              <span className="text-xs text-warning bg-warning/15 px-2 py-0.5 rounded-full">
-                Pending
-              </span>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {/* Friends list */}
-      <section className="card space-y-4">
-        <div className="rule-title">
-          <div>
-            <p className="eyebrow">Connected</p>
-            <h2 className="mt-1 font-serif text-2xl">Your people</h2>
-          </div>
-          <span className="text-sm text-text-tertiary">{loaded ? accepted.length : null}</span>
+      <section>
+        <div className="mb-3 flex items-baseline justify-between gap-4">
+          <h2 className="subheading">Your friends</h2>
+          {loaded && accepted.length > 0 && <span className="text-ink-2 tabular-nums">{accepted.length}</span>}
         </div>
-        {dataLoading ? (
-          <div className="space-y-3">
-            <FriendCardSkeleton />
-            <FriendCardSkeleton />
-          </div>
-        ) : !loaded ? (
+        {dataLoading ? <RowsSkeleton /> : !loaded ? (
           <LoadError message="We couldn’t load your friends." onRetry={retryLoad} />
         ) : accepted.length === 0 ? (
-          <EmptyState
-            icon="👋"
-            title="No friends yet"
-            description="Search for people above to add them as friends."
-          />
+          <EmptyState title="No friends yet" description="Find people by name above. Once they accept, you’ll see the ratings and reviews they share." />
         ) : (
-          <div className="space-y-2">
+          <ul className="grid gap-2 sm:grid-cols-2">
             {accepted.map((f) => (
-              <div key={f.friendId} className="rounded-xl bg-bg-hover/50 p-3 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent-hover font-semibold text-sm">
-                  {f.friendDisplayName.charAt(0).toUpperCase()}
-                </div>
-                <div className="flex-1">
-                  <Link href={`/profile/${f.friendId}`} className="font-medium text-text-primary hover:text-accent">{f.friendDisplayName}</Link>
-                </div>
-                <span className="w-2 h-2 rounded-full bg-success" title="Connected" />
-              </div>
+              <li key={f.friendId}>
+                <Link href={`/profile/${f.friendId}`} className="panel flex min-h-16 items-center gap-3 px-4 py-2.5 font-semibold hover:bg-sunken">
+                  <Avatar name={f.friendDisplayName} /><span className="min-w-0 truncate">{f.friendDisplayName}</span>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
+
+      {outgoingPending.length > 0 && (
+        <section>
+          <h2 className="subheading mb-3">Waiting for a reply</h2>
+          <ul className="panel divide-y">
+            {outgoingPending.map((f) => <PersonRow key={f.friendId} id={f.friendId} name={f.friendDisplayName} detail={`Sent ${shortDate(f.createdAt)}`} />)}
+          </ul>
+        </section>
+      )}
+      </div>
+      </div>
     </div>
+  );
+}
+
+function PersonRow({ id, name, detail, children }: { id: string; name: string; detail?: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+      <Avatar name={name} />
+      <div className="min-w-32 flex-1">
+        <Link href={`/profile/${id}`} className="font-semibold hover:underline">{name}</Link>
+        {detail && <p className="text-sm text-ink-3">{detail}</p>}
+      </div>
+      <div className="flex items-center gap-1">{children}</div>
+    </li>
   );
 }

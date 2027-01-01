@@ -107,14 +107,16 @@ test.describe("signed in", () => {
       : route.fallback());
     await page.goto("/profile");
     await expect(page.getByText("Books", { exact: true }).locator("..")).toContainText("1");
+    await page.getByRole("button", { name: "Edit profile" }).click();
     await page.getByLabel("Bio").fill("Reads a lot");
     const saved = page.waitForRequest(request => request.method() === "PATCH");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     expect((await saved).postDataJSON()).toEqual({ displayName: "Reader", bio: "Reads a lot" });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Add to library" }).click();
+    await page.getByRole("button", { name: "Add title" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByPlaceholder("Search and pick...").fill("Dune");
+    await dialog.getByPlaceholder("Search movies by title").fill("Dune");
     await dialog.getByRole("button", { name: /Dune 0/ }).click();
     const status = dialog.getByLabel("Library status");
     await status.selectOption("IN_PROGRESS");
@@ -123,8 +125,8 @@ test.describe("signed in", () => {
     const added = page.waitForRequest(request => request.method() === "POST");
     await dialog.getByRole("button", { name: "Add to library" }).click();
     expect((await added).postDataJSON()).toMatchObject({ status: "DROPPED", progressCurrent: null, progressTotal: null });
-    await expect(page.getByText("2 items")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Dune 0", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "2 titles" })).toBeVisible();
+    await expect(page.getByText("Movies", { exact: true }).locator("..")).toContainText("1 title");
   });
 
   test("a suggestion disappears once it is in the library", async ({ page }) => {
@@ -140,7 +142,7 @@ test.describe("signed in", () => {
 
   test("the score can be cleared and retyped", async ({ page }) => {
     await page.goto("/dashboard");
-    await page.getByText("Update entry").click();
+    await page.getByRole("button", { name: "Edit Foundation" }).click();
     const score = page.getByLabel("Numeric rating");
     await score.click();
     await page.keyboard.press("End");
@@ -156,19 +158,19 @@ test.describe("signed in", () => {
   test("blank progress asks the API to clear it", async ({ page }) => {
     await page.route("**/api/library", route => route.fulfill({ json: [{ ...entry, status: "IN_PROGRESS", progressCurrent: 5, progressTotal: 10 }] }));
     await page.goto("/dashboard");
-    await page.getByText("Update entry").click();
+    await page.getByRole("button", { name: "Edit Foundation" }).click();
     await page.getByLabel("Total progress for Foundation").fill("");
     const saved = page.waitForRequest("**/api/library/1");
     await page.getByRole("button", { name: "Save update" }).click();
     expect((await saved).postDataJSON()).toMatchObject({ progressCurrent: 5, clearProgressCurrent: false, clearProgressTotal: true });
-    await expect(page.getByText("Progress: 5", { exact: true })).toBeVisible();
+    await expect(page.getByRole("article").getByText("5", { exact: true }).first()).toBeVisible();
   });
 
   test("inbox read state updates the navigation count", async ({ page }) => {
     await page.route("**/api/notifications", route => route.fulfill({ json: { unreadCount: 2, notifications: [notice("one"), notice("two"), notice("old", "2026-12-02T00:00:00Z")] } }));
     await page.route("**/api/notifications/read-all", route => route.fulfill({ status: 204 }));
     await page.goto("/notifications");
-    const inbox = page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /Inbox/ });
+    const inbox = page.getByRole("banner").getByRole("link", { name: /Inbox/ });
     await expect(inbox).toHaveText(/2 unread/);
     await expect(inbox).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("main").getByLabel("Unread")).toHaveCount(2);
@@ -177,41 +179,88 @@ test.describe("signed in", () => {
     await expect(inbox).toHaveText("Inbox");
   });
 
-  test("the mobile menu shows unread count, traps focus and closes with Escape", async ({ page }) => {
+  test("phone navigation reaches every section, the inbox and the account menu", async ({ page }) => {
     await page.route("**/api/notifications", route => route.fulfill({ json: { unreadCount: 3, notifications: [] } }));
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/lists");
-    const opener = page.getByRole("button", { name: "Open menu, 3 unread" });
+    const sections = page.getByRole("navigation", { name: "Main sections" });
+    await expect(sections.getByRole("link")).toHaveText(["Library", "For you", "Lists", "Friends"]);
+    await expect(sections.getByRole("link", { name: "Lists" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "Inbox 3 unread" })).toBeInViewport({ ratio: 1 });
+
+    const account = page.getByRole("button", { name: "Account" });
+    await account.click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+    await expect(account).toBeFocused();
+    await account.click();
+    await page.getByRole("link", { name: "Profile" }).click();
+    await expect(page).toHaveURL("/profile");
+    await expect(page.getByRole("link", { name: "Profile" })).toHaveCount(0);
+  });
+
+  test("an editing panel traps focus, closes with Escape and returns focus", async ({ page }) => {
+    await page.goto("/dashboard");
+    const opener = page.getByRole("button", { name: "Edit Foundation" });
     await opener.click();
-    const menu = page.getByRole("dialog", { name: "Menu" });
-    await expect(menu.getByRole("link", { name: "Inbox 3 unread" })).toBeVisible();
-    await expect(menu).toBeFocused();
-    for (let i = 0; i < 10; i++) {
+    const panel = page.getByRole("dialog", { name: "Edit Foundation" });
+    await expect(panel).toBeFocused();
+    for (let i = 0; i < 16; i++) {
       await page.keyboard.press("Tab");
-      expect(await menu.evaluate(node => node.contains(document.activeElement))).toBe(true);
+      expect(await panel.evaluate(node => node.contains(document.activeElement))).toBe(true);
     }
     await page.keyboard.press("Escape");
-    await expect(menu).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
     await expect(opener).toBeFocused();
+  });
+
+  test("progress can be added and finished from the library", async ({ page }) => {
+    const show = { ...entry, kind: "SHOW", title: "Severance", status: "IN_PROGRESS", progressCurrent: 6, progressTotal: 10, rating: null, reviewBody: null };
+    await page.route("**/api/library", route => route.fulfill({ json: [show] }));
+    await page.route("**/api/library/1", route => route.fulfill({ json: { ...show, progressCurrent: 7, ...route.request().postDataJSON() } }));
+    await page.goto("/dashboard");
+    const added = page.waitForRequest("**/api/library/1");
+    await page.getByRole("button", { name: "Add 1 to Severance" }).click();
+    expect((await added).postDataJSON()).toEqual({ progressCurrent: 7 });
+    await expect(page.getByRole("article").first()).toContainText("7of 10");
+    const finished = page.waitForRequest("**/api/library/1");
+    await page.getByRole("button", { name: "Mark Severance finished" }).click();
+    expect((await finished).postDataJSON()).toEqual({ status: "COMPLETED" });
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Add review" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "In progress" })).toHaveCount(0);
+  });
+
+  test("typed progress survives a failed save", async ({ page }) => {
+    await page.route("**/api/library", route => route.fulfill({ json: [{ ...entry, status: "IN_PROGRESS", progressCurrent: 5, progressTotal: 100 }] }));
+    await page.route("**/api/library/1", route => route.fulfill({ status: 503, json: { error: "Busy" } }));
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Update progress for Foundation" }).click();
+    const field = page.getByLabel("New progress for Foundation");
+    await field.fill("42");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+    await expect(field).toHaveValue("42");
   });
 
   test("the add dialog keeps focus and returns it on close", async ({ page }) => {
     await page.goto("/dashboard");
-    const opener = page.getByRole("button", { name: "Add something new" });
+    const opener = page.getByRole("button", { name: "Add title" });
     await opener.click();
     const dialog = page.getByRole("dialog");
     for (const key of ["Shift+Tab", "Tab", "Tab", "Tab", "Tab", "Tab"]) {
       await page.keyboard.press(key);
       expect(await dialog.evaluate(node => node !== document.activeElement && node.contains(document.activeElement))).toBe(true);
     }
-    await dialog.getByPlaceholder("Search and pick...").pressSequentially("Dune");
-    await expect(dialog.getByPlaceholder("Search and pick...")).toBeFocused();
+    await dialog.getByPlaceholder("Search movies by title").pressSequentially("Dune");
+    await expect(dialog.getByPlaceholder("Search movies by title")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
   });
 
-  test("closing header search returns focus to its button", async ({ page }) => {
+  test("closing header search on a phone returns focus to its button", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/dashboard");
     const button = page.getByRole("button", { name: "Search", exact: true });
     await button.click();
@@ -235,9 +284,9 @@ test.describe("signed in", () => {
     await page.route("**/api/library/1", route => route.fulfill({ status: 204 }));
     page.on("dialog", dialog => dialog.accept());
     await page.goto("/media/2");
-    await page.getByRole("button", { name: "✓ Favorites" }).click();
+    await page.getByRole("button", { name: "Favorites", pressed: true }).click();
     await expect(page.getByRole("button", { name: "Favorites", exact: true })).toHaveAttribute("aria-pressed", "false");
-    await page.getByText("Update entry").click();
+    await page.getByRole("button", { name: "Edit entry" }).click();
     await page.getByRole("button", { name: "Remove from library" }).click();
     await expect(page.getByText("In your library")).toHaveCount(0);
   });
@@ -250,11 +299,12 @@ test.describe("signed in", () => {
       : route.fulfill({ json: { ...created, ...route.request().postDataJSON() } }));
     page.on("dialog", dialog => dialog.accept());
     await page.goto("/lists");
+    await page.getByRole("button", { name: "New list" }).click();
     await page.getByLabel("Name").fill("Weekend");
     await page.getByRole("button", { name: "Create list" }).click();
     await expect(page.getByRole("heading", { name: "Weekend" })).toBeVisible();
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByLabel("Name").nth(1).fill("Sunday");
+    await page.getByLabel("Name").fill("Sunday");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByRole("heading", { name: "Sunday" })).toBeVisible();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
