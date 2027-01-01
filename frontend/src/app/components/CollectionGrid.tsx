@@ -71,6 +71,7 @@ export default function CollectionGrid({ entries, loading, showFilters = true, o
             <button
               key={f.value}
               onClick={() => setKindFilter(f.value)}
+              aria-pressed={kindFilter === f.value}
               className={`rounded-full px-3.5 py-2 text-sm font-semibold transition-all ${
                 kindFilter === f.value
                   ? "bg-ink text-paper"
@@ -103,6 +104,7 @@ export default function CollectionGrid({ entries, loading, showFilters = true, o
           <input
             className="input ml-auto min-w-[160px] flex-1 sm:!w-56 sm:flex-none"
             placeholder="Filter your library"
+            aria-label="Filter your library by title"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

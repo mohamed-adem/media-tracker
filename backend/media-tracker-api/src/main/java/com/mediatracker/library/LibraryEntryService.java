@@ -47,6 +47,8 @@ public class LibraryEntryService {
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Library entry not found"));
 
         if (request.status() != null) entry.setStatus(request.status());
+        if (Boolean.TRUE.equals(request.clearProgressCurrent())) entry.setProgressCurrent(null);
+        if (Boolean.TRUE.equals(request.clearProgressTotal())) entry.setProgressTotal(null);
         if (request.progressCurrent() != null) entry.setProgressCurrent(request.progressCurrent());
         if (request.progressTotal() != null) entry.setProgressTotal(request.progressTotal());
         if (request.startedAt() != null) entry.setStartedAt(request.startedAt());

@@ -74,6 +74,9 @@ export default function MediaCard({
         status,
         progressCurrent: progressCurrent === "" ? null : Number(progressCurrent),
         progressTotal: progressTotal === "" ? null : Number(progressTotal),
+        // Blank means remove the saved value. The API reads null as "leave unchanged".
+        clearProgressCurrent: progressCurrent === "",
+        clearProgressTotal: progressTotal === "",
         privateEntry,
       });
       // The API may keep or adjust progress, so show what was actually saved.
@@ -137,7 +140,7 @@ export default function MediaCard({
           </h3>
           {entry.year && <p className="mt-0.5 text-xs text-text-tertiary">{entry.year}</p>}
         </div>
-        <div className="flex items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
           <span className="font-bold uppercase tracking-wider text-accent">{STATUS_LABELS[entry.status]}</span>
           <span className="text-text-tertiary">{timeAgo(entry.updatedAt)}</span>
         </div>
@@ -167,7 +170,7 @@ export default function MediaCard({
               <input type="checkbox" checked={privateEntry} onChange={(event) => setPrivateEntry(event.target.checked)} />
               Private entry
             </label>
-            {error && <p className="text-xs text-danger">{error}</p>}
+            {error && <p role="alert" className="text-xs text-danger">{error}</p>}
             <button className="btn !w-full !py-2 text-sm" type="submit" disabled={busy}>{busy ? "Saving..." : "Save update"}</button>
           </form>
           {entry.status === "COMPLETED" && (
@@ -180,10 +183,11 @@ export default function MediaCard({
                 className="input min-h-20 text-sm"
                 maxLength={4000}
                 placeholder="Write a short review (optional)"
+                aria-label={`Review of ${entry.title}`}
                 value={reviewBody}
                 onChange={(event) => setReviewBody(event.target.value)}
               />
-              {reviewError && <p className="text-xs text-danger">{reviewError}</p>}
+              {reviewError && <p role="alert" className="text-xs text-danger">{reviewError}</p>}
               <button className="btn-outline !w-full !py-2 text-sm" type="submit" disabled={reviewBusy}>
                 {reviewBusy ? "Saving review..." : entry.rating == null ? "Add review" : "Update review"}
               </button>

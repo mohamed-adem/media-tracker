@@ -65,7 +65,7 @@ export default function NotificationsPage() {
         <div><p className="eyebrow">Updates</p><h1 className="mt-1 font-serif text-4xl">Inbox</h1></div>
         {summary && summary.unreadCount > 0 ? <button className="btn-outline" onClick={markAllRead} disabled={markingAll}>{markingAll ? "Saving…" : "Mark all read"}</button> : null}
       </div>
-      {error ? <div className="rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger">{error}</div> : null}
+      {error ? <div role="alert" className="rounded-xl bg-danger-muted px-4 py-3 text-sm text-danger">{error}</div> : null}
       {loadFailed ? (
         <LoadError message="We couldn’t load your inbox." onRetry={() => setAttempt((n) => n + 1)} />
       ) : !summary ? <p className="text-sm text-text-tertiary">Loading notifications…</p> : summary.notifications.length === 0 ? (

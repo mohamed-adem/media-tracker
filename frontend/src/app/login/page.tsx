@@ -4,7 +4,7 @@ import Link from "next/link";
 import DemoLogin from "@/app/components/DemoLogin";
 import { useEffect, useState } from "react";
 import { postJSON } from "@/lib/api";
-import { saveTokens, isLoggedIn } from "@/lib/auth";
+import { afterLoginPath, saveTokens, isLoggedIn } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
@@ -16,7 +16,7 @@ export default function LoginPage() {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    if (isLoggedIn()) r.replace("/dashboard");
+    if (isLoggedIn()) r.replace(afterLoginPath());
   }, [r]);
 
   async function submit(e: React.FormEvent) {
@@ -30,7 +30,7 @@ export default function LoginPage() {
         { email, password }
       );
       saveTokens(res.accessToken, res.refreshToken);
-      r.push("/dashboard");
+      r.push(afterLoginPath());
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Login failed");
     } finally {
@@ -44,9 +44,9 @@ export default function LoginPage() {
         <span className="eyebrow !text-[#f58b76]">Welcome back</span>
         <div className="max-w-md">
           <p className="font-serif text-4xl leading-tight">Pick up where you left off.</p>
-          <p className="mt-4 text-sm leading-6 text-paper/55">Your library, lists, reviews, and friend activity are tied to your account.</p>
+          <p className="mt-4 text-sm leading-6 text-paper/65">Your library, lists, reviews, and friend activity are tied to your account.</p>
         </div>
-        <p className="text-sm text-paper/55">Movies · Shows · Games · Books</p>
+        <p className="text-sm text-paper/65">Movies · Shows · Games · Books</p>
       </div>
       <div className="flex items-center justify-center px-6 py-14 sm:px-12">
         <div className="w-full max-w-sm animate-fade-in-up space-y-7">
@@ -62,6 +62,7 @@ export default function LoginPage() {
             <input
               className="input"
               type="email"
+              autoComplete="email"
               placeholder="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -73,6 +74,7 @@ export default function LoginPage() {
             <input
               className="input"
               type="password"
+              autoComplete="current-password"
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -80,7 +82,7 @@ export default function LoginPage() {
             />
             </label>
             {err && (
-              <div className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">
+              <div role="alert" className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">
                 {err}
               </div>
             )}

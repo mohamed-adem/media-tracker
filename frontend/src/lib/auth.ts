@@ -1,20 +1,25 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
-
 const ACCESS_KEY = "accessToken";
 const REFRESH_KEY = "refreshToken";
 const SESSION_CHANGE = "session:changed";
 export const DEMO_EMAIL = "demo@mediatracker.app";
 
 // Display only. The API is responsible for verifying the token and authorizing requests.
-export function isDemoToken(token: string | null): boolean {
+function readClaims(token: string | null): { sub?: string; email?: string } {
   const payload = token?.split(".")[1];
-  if (!payload) return false;
+  if (!payload) return {};
   try {
-    const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    return claims.email?.toLowerCase() === DEMO_EMAIL;
+    return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
   } catch {
-    return false;
+    return {};
   }
+}
+
+export function isDemoToken(token: string | null): boolean {
+  return readClaims(token).email?.toLowerCase() === DEMO_EMAIL;
+}
+
+export function currentUserId(): string | undefined {
+  return readClaims(loadAccessToken()).sub;
 }
 
 export function subscribeToSession(onChange: () => void) {
@@ -61,40 +66,22 @@ export function logout() {
   window.dispatchEvent(new Event(SESSION_CHANGE));
 }
 
-
-export function authHeader(): Record<string, string> {
-  const t = loadAccessToken();
-  return t ? { Authorization: `Bearer ${t}` } : {};
+/** Login URL that remembers the current page. The dashboard is the default, so it is left out. */
+export function loginPath(): string {
+  const here = window.location.pathname + window.location.search;
+  return here === "/dashboard" ? "/login" : `/login?next=${encodeURIComponent(here)}`;
 }
 
-
-export async function refreshAccessToken(): Promise<string | null> {
-  try {
-    const rt = loadRefreshToken();
-    if (!rt) return null;
-
-    const res = await fetch(`${API_BASE}/api/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
-      body: JSON.stringify({ refreshToken: rt }),
-    });
-
-    if (!res.ok) {
-      logout();
-      return null;
+/** Page to open after signing in. Only paths on this site are accepted. */
+export function afterLoginPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (next) {
+    try {
+      const url = new URL(next, window.location.origin);
+      if (url.origin === window.location.origin && !url.pathname.startsWith("//")) return url.pathname + url.search;
+    } catch {
+      // Fall through to the default page.
     }
-
-    const data = (await res.json()) as { accessToken: string; refreshToken?: string };
-
-    if (data.refreshToken) {
-      saveTokens(data.accessToken, data.refreshToken);
-    } else {
-      setAccessToken(data.accessToken);
-    }
-
-    return data.accessToken;
-  } catch {
-    return null;
   }
+  return "/dashboard";
 }

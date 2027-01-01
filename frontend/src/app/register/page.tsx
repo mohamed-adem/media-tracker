@@ -4,7 +4,7 @@ import Link from "next/link";
 import DemoLogin from "@/app/components/DemoLogin";
 import { useEffect, useState } from "react";
 import { postJSON } from "@/lib/api";
-import { saveTokens, isLoggedIn } from "@/lib/auth";
+import { afterLoginPath, saveTokens, isLoggedIn } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 
 export default function RegisterPage() {
@@ -17,7 +17,7 @@ export default function RegisterPage() {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    if (isLoggedIn()) r.replace("/dashboard");
+    if (isLoggedIn()) r.replace(afterLoginPath());
   }, [r]);
 
   async function submit(e: React.FormEvent) {
@@ -31,7 +31,7 @@ export default function RegisterPage() {
         { email, password, displayName }
       );
       saveTokens(res.accessToken, res.refreshToken);
-      r.push("/dashboard");
+      r.push(afterLoginPath());
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Registration failed");
     } finally {
@@ -42,11 +42,11 @@ export default function RegisterPage() {
   return (
     <div className="grid min-h-[68vh] items-stretch overflow-hidden rounded-[2rem] border border-ink/15 bg-bg-surface shadow-[0_24px_70px_rgba(49,42,32,0.12)] lg:grid-cols-2">
       <div className="hidden bg-accent p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <span className="text-xs font-bold uppercase tracking-[0.2em] text-white/70">Your media in one place</span>
+        <span className="text-xs font-bold uppercase tracking-[0.2em] text-white/90">Your media in one place</span>
         <div>
           <div className="font-serif text-5xl leading-none">Watch.<br />Play.<br />Read.<br />Remember.</div>
         </div>
-        <p className="max-w-sm text-sm leading-6 text-white/70">Track progress, save ratings, write reviews, and share with friends.</p>
+        <p className="max-w-sm text-sm leading-6 text-white/90">Track progress, save ratings, write reviews, and share with friends.</p>
       </div>
       <div className="flex items-center justify-center px-6 py-14 sm:px-12">
         <div className="w-full max-w-sm animate-fade-in-up space-y-7">
@@ -72,6 +72,7 @@ export default function RegisterPage() {
             <input
               className="input"
               type="email"
+              autoComplete="email"
               placeholder="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -83,6 +84,7 @@ export default function RegisterPage() {
             <input
               className="input"
               type="password"
+              autoComplete="new-password"
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -92,7 +94,7 @@ export default function RegisterPage() {
             />
             </label>
             {err && (
-              <div className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">
+              <div role="alert" className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">
                 {err}
               </div>
             )}

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { postJSON, type AuthResponse } from "@/lib/api";
-import { DEMO_EMAIL, saveTokens } from "@/lib/auth";
+import { afterLoginPath, DEMO_EMAIL, saveTokens } from "@/lib/auth";
 
 type Props = {
   className: string;
@@ -37,7 +37,7 @@ export default function DemoLogin({ className, disabled, onPendingChange }: Prop
         throw new Error("Demo sign-in failed");
       }
       saveTokens(result.accessToken, result.refreshToken);
-      router.push("/dashboard");
+      router.push(afterLoginPath());
     } catch {
       setState("failed");
       onPendingChange?.(false);

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, getJSON, postJSON } from "@/lib/api";
-import { loadAccessToken } from "@/lib/auth";
+import { currentUserId, loadAccessToken } from "@/lib/auth";
 import { useRequireAuth } from "@/hooks/useAuth";
 import { FriendCardSkeleton } from "@/app/components/LoadingSkeleton";
 import EmptyState from "@/app/components/EmptyState";
@@ -16,7 +16,8 @@ export default function FriendsPage() {
   const [friends, setFriends] = useState<FriendView[]>([]);
   const [incoming, setIncoming] = useState<IncomingRequest[]>([]);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<UserResult[]>([]);
+  const [results, setResults] = useState<UserResult[] | null>(null);
+  const [searchedFor, setSearchedFor] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
@@ -58,12 +59,14 @@ export default function FriendsPage() {
     const token = loadAccessToken();
     if (!token) return;
     setErr(null);
+    setResults(null);
     try {
       const data = await getJSON<UserResult[]>(
         `/api/users/search?q=${encodeURIComponent(query)}`,
         { token }
       );
       setResults(data);
+      setSearchedFor(query.trim());
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Search failed");
     }
@@ -123,6 +126,14 @@ export default function FriendsPage() {
     [friends]
   );
 
+  function relationship(userId: string): string | null {
+    if (userId === currentUserId()) return "You";
+    if (accepted.some((friend) => friend.friendId === userId)) return "Friends";
+    // Someone who has also asked you gets an Accept button instead.
+    if (incoming.some((request) => request.requesterId === userId)) return null;
+    return outgoingPending.some((friend) => friend.friendId === userId) ? "Request sent" : null;
+  }
+
   if (authLoading) return null;
 
   return (
@@ -139,7 +150,7 @@ export default function FriendsPage() {
       </div>
 
       {err && (
-        <div className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>
+        <div role="alert" className="text-sm text-danger bg-danger-muted rounded-lg px-3 py-2">{err}</div>
       )}
 
       {/* Search */}
@@ -150,35 +161,47 @@ export default function FriendsPage() {
         </div>
         <form onSubmit={searchUsers} className="flex gap-2">
           <input
-            className="input flex-1 !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/40"
+            className="input flex-1 !border-white/15 !bg-white/10 !text-paper placeholder:!text-paper/65"
             placeholder="Search by name or full email..."
+            aria-label="Search by name or full email"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <button
             className="btn !bg-paper !text-ink !shadow-none hover:!bg-accent hover:!text-white"
             type="submit"
-            disabled={!query || busy}
+            disabled={!query.trim() || busy}
           >
             Search
           </button>
         </form>
 
-        {results.length > 0 && (
+        {results?.length === 0 && (
+          <p role="status" className="text-sm text-paper/65">No one found for “{searchedFor}”. Try another name, or their full email address.</p>
+        )}
+        {results && results.length > 0 && (
           <div className="space-y-2">
             {results.map((u) => (
               <div key={u.id} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent font-semibold text-sm">
+                  <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-[#f58b76] font-semibold text-sm">
                     {u.displayName.charAt(0).toUpperCase()}
                   </div>
                   <div>
                     <Link href={`/profile/${u.id}`} className="font-medium text-paper hover:text-[#f58b76]">{u.displayName}</Link>
                   </div>
                 </div>
-                <button className="btn-outline !border-white/20 !bg-white/10 !text-paper text-xs" onClick={() => sendRequest(u.id)} disabled={busy}>
-                  Add friend
-                </button>
+                {relationship(u.id) ? (
+                  <span className="px-3 text-xs font-semibold text-paper/65">{relationship(u.id)}</span>
+                ) : incoming.some((request) => request.requesterId === u.id) ? (
+                  <button className="btn-outline !border-white/20 !bg-white/10 !text-paper text-xs" onClick={() => acceptRequest(u.id)} disabled={busy}>
+                    Accept request
+                  </button>
+                ) : (
+                  <button className="btn-outline !border-white/20 !bg-white/10 !text-paper text-xs" onClick={() => sendRequest(u.id)} disabled={busy}>
+                    Add friend
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -197,7 +220,7 @@ export default function FriendsPage() {
           {incoming.map((req) => (
             <div key={req.requesterId} className="rounded-xl bg-bg-hover/50 p-3 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent font-semibold text-sm">
+                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent-hover font-semibold text-sm">
                   {req.requesterDisplayName.charAt(0).toUpperCase()}
                 </div>
                 <div>
@@ -271,7 +294,7 @@ export default function FriendsPage() {
           <div className="space-y-2">
             {accepted.map((f) => (
               <div key={f.friendId} className="rounded-xl bg-bg-hover/50 p-3 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent font-semibold text-sm">
+                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent-hover font-semibold text-sm">
                   {f.friendDisplayName.charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1">

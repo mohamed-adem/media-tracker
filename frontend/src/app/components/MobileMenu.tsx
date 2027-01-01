@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import UnreadBadge from "./UnreadBadge";
+import { useDialog } from "@/hooks/useDialog";
 
 type MobileMenuProps = {
-  open: boolean;
   onClose: () => void;
   authed: boolean;
+  unreadCount: number;
   onLogout: () => void;
 };
 
@@ -23,7 +25,8 @@ const navLinks = [
   { href: "/register", label: "Register", auth: false },
 ];
 
-export default function MobileMenu({ open, onClose, authed, onLogout }: MobileMenuProps) {
+export default function MobileMenu({ open, ...props }: MobileMenuProps & { open: boolean }) {
+  const { onClose } = props;
   const pathname = usePathname();
 
   // Close on route change
@@ -31,28 +34,27 @@ export default function MobileMenu({ open, onClose, authed, onLogout }: MobileMe
     onClose();
   }, [pathname, onClose]);
 
-  // Lock body scroll when open
-  useEffect(() => {
-    if (!open) return;
-    const desktop = window.matchMedia("(min-width: 80rem)");
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    desktop.addEventListener("change", onClose);
-    return () => {
-      desktop.removeEventListener("change", onClose);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open, onClose]);
+  return open ? <MenuDrawer {...props} /> : null;
+}
 
-  if (!open) return null;
+function MenuDrawer({ onClose, authed, unreadCount, onLogout }: MobileMenuProps) {
+  const pathname = usePathname();
+  const panelRef = useDialog(onClose);
+
+  // The desktop navigation replaces this menu at wider sizes.
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 80rem)");
+    desktop.addEventListener("change", onClose);
+    return () => desktop.removeEventListener("change", onClose);
+  }, [onClose]);
 
   return (
     <div className="fixed inset-0 z-50 xl:hidden">
       {/* Overlay */}
-      <button className="absolute inset-0 bg-black/50" onClick={onClose} aria-label="Close menu" />
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
 
       {/* Drawer */}
-      <nav className="absolute bottom-0 right-0 top-0 flex w-72 animate-slide-in-right flex-col border-l border-white/10 bg-ink text-paper">
+      <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Menu" className="outline-none absolute bottom-0 right-0 top-0 flex w-72 animate-slide-in-right flex-col border-l border-white/10 bg-ink text-paper">
         {/* Close button */}
         <div className="flex items-center justify-between border-b border-white/10 p-5">
           <span className="font-semibold text-paper">Browse</span>
@@ -64,7 +66,7 @@ export default function MobileMenu({ open, onClose, authed, onLogout }: MobileMe
         </div>
 
         {/* Links */}
-        <div className="flex-1 py-2">
+        <nav className="flex-1 overflow-y-auto py-2" aria-label="Menu">
           {navLinks
             .filter((link) => (link.auth ? authed : !authed))
             .map((link) => {
@@ -73,6 +75,7 @@ export default function MobileMenu({ open, onClose, authed, onLogout }: MobileMe
                 <Link
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   className={`mx-3 block rounded-xl px-4 py-3 text-base font-semibold transition-colors ${
                     active
                       ? "bg-accent text-white"
@@ -80,10 +83,11 @@ export default function MobileMenu({ open, onClose, authed, onLogout }: MobileMe
                   }`}
                 >
                   {link.label}
+                  {link.href === "/notifications" && <UnreadBadge count={unreadCount} />}
                 </Link>
               );
             })}
-        </div>
+        </nav>
 
         {/* Logout */}
         {authed && (
@@ -93,7 +97,7 @@ export default function MobileMenu({ open, onClose, authed, onLogout }: MobileMe
             </button>
           </div>
         )}
-      </nav>
+      </div>
     </div>
   );
 }

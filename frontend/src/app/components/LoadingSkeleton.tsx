@@ -20,31 +20,6 @@ export function FeedItemSkeleton() {
   );
 }
 
-export function ReviewCardSkeleton() {
-  return (
-    <div className="card flex gap-3">
-      <div className="skeleton w-12 h-[72px] flex-none rounded-md" />
-      <div className="flex-1 space-y-2">
-        <div className="skeleton h-4 w-40" />
-        <div className="skeleton h-3 w-24" />
-        <div className="skeleton h-3 w-full" />
-      </div>
-    </div>
-  );
-}
-
-export function ProfileSkeleton() {
-  return (
-    <div className="card flex items-center gap-4">
-      <div className="skeleton w-16 h-16 rounded-full" />
-      <div className="space-y-2">
-        <div className="skeleton h-5 w-32" />
-        <div className="skeleton h-3 w-48" />
-      </div>
-    </div>
-  );
-}
-
 export function CollectionCardSkeleton() {
   return (
     <div className="card-glass">

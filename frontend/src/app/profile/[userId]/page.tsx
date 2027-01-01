@@ -48,7 +48,7 @@ export default function PublicProfilePage() {
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#f58b76]">Public profile</p>
             <h1 className="mt-2 font-serif text-4xl text-paper sm:text-5xl">{profile.displayName}</h1>
             {profile.bio ? <p className="mt-3 max-w-2xl text-sm leading-6 text-paper/65">{profile.bio}</p> : null}
-            <p className="mt-3 text-xs text-paper/45">Member since {new Date(profile.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p>
+            <p className="mt-3 text-xs text-paper/65">Member since {new Date(profile.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p>
           </div>
         </div>
       </section>

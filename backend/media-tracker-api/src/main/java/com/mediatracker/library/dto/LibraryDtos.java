@@ -33,13 +33,16 @@ public final class LibraryDtos {
         @Size(max = 4000) String reviewBody
     ) {}
 
+    /** Null fields are left unchanged. Use the clear flags to remove saved progress. */
     public record Update(
         LibraryStatus status,
         @DecimalMin("0.0") @Digits(integer = 9, fraction = 1) BigDecimal progressCurrent,
         @DecimalMin(value = "0.0", inclusive = false) @Digits(integer = 9, fraction = 1) BigDecimal progressTotal,
         LocalDate startedAt,
         LocalDate completedAt,
-        Boolean privateEntry
+        Boolean privateEntry,
+        Boolean clearProgressCurrent,
+        Boolean clearProgressTotal
     ) {}
 
     public record ReviewUpdate(

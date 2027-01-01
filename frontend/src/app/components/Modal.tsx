@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useDialog } from "@/hooks/useDialog";
 
 type ModalProps = {
   title: string;
@@ -10,25 +10,7 @@ type ModalProps = {
 };
 
 export default function Modal({ title, onClose, children, size = "md" }: ModalProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  // Escape key + body scroll lock
-  useEffect(() => {
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = "";
-    };
-  }, [onClose]);
-
-  // Focus trap — focus the panel on mount
-  useEffect(() => {
-    panelRef.current?.focus();
-  }, []);
+  const panelRef = useDialog(onClose);
 
   const widthClass =
     size === "sm" ? "max-w-sm" : size === "lg" ? "max-w-2xl" : "max-w-lg";
@@ -45,7 +27,7 @@ export default function Modal({ title, onClose, children, size = "md" }: ModalPr
         className={`relative w-full ${widthClass} card-glass flex max-h-[calc(100dvh-2rem)] flex-col animate-fade-in-up outline-none`}
       >
         <div className="flex flex-none items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold text-text-primary">{title}</h3>
+          <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
           <button
             onClick={onClose}
             className="btn-ghost !p-1.5 !rounded-lg"
