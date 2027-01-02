@@ -120,7 +120,7 @@ test.describe("signed in", () => {
     await dialog.getByRole("button", { name: /Dune 0/ }).click();
     const status = dialog.getByLabel("Library status");
     await status.selectOption("IN_PROGRESS");
-    await dialog.getByLabel("Current progress").fill("5");
+    await expect(dialog.getByRole("spinbutton")).toHaveCount(0);
     await status.selectOption("DROPPED");
     const added = page.waitForRequest(request => request.method() === "POST");
     await dialog.getByRole("button", { name: "Add to library" }).click();
@@ -310,6 +310,42 @@ test.describe("signed in", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     expect((await saved).postDataJSON()).toEqual({ progressCurrent: 20.5 });
     await expect(page.getByText("20.5 hours").first()).toBeVisible();
+  });
+
+  test("movies hide saved numbers without changing them", async ({ page }) => {
+    const movie = { ...entry, kind: "MOVIE", title: "Inception", status: "IN_PROGRESS", progressCurrent: 45, progressTotal: 148, rating: null, reviewBody: null };
+    await page.route("**/api/library", route => route.fulfill({ json: [movie] }));
+    await page.route("**/api/library/1", route => route.fulfill({ json: { ...movie, ...route.request().postDataJSON() } }));
+    await page.goto("/dashboard");
+    await expect(page.getByText("Started", { exact: true })).toBeVisible();
+    await expect(page.getByText("148")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Update progress for Inception" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit Inception" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("spinbutton")).toHaveCount(0);
+    let saved = page.waitForRequest(request => request.method() === "PATCH");
+    await dialog.getByRole("button", { name: "Save update" }).click();
+    expect((await saved).postDataJSON()).toEqual({ status: "IN_PROGRESS", privateEntry: false });
+    await page.keyboard.press("Escape");
+    saved = page.waitForRequest(request => request.method() === "PATCH");
+    await page.getByRole("button", { name: "Mark Inception finished" }).click();
+    expect((await saved).postDataJSON()).toEqual({ status: "COMPLETED" });
+  });
+
+  test("hours typed before choosing another status are not saved", async ({ page }) => {
+    await page.route("**/api/search**", route => route.fulfill({ json: [{ kind: "GAME", externalId: "9767", title: "Hollow Knight", year: 2017, posterUrl: null }] }));
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Add title" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Games" }).click();
+    await dialog.getByPlaceholder("Search games by title").fill("Hollow");
+    await dialog.getByRole("button", { name: /Hollow Knight/ }).click();
+    await dialog.getByLabel("Library status").selectOption("IN_PROGRESS");
+    await dialog.getByLabel("Hours played").fill("5");
+    await dialog.getByLabel("Library status").selectOption("DROPPED");
+    const added = page.waitForRequest(request => request.method() === "POST");
+    await dialog.getByRole("button", { name: "Add to library" }).click();
+    expect((await added).postDataJSON()).toMatchObject({ status: "DROPPED", progressCurrent: null, progressUnit: null });
   });
 
   test("typed progress survives a failed save", async ({ page }) => {

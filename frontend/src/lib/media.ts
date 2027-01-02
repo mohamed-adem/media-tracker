@@ -17,9 +17,14 @@ export function kindAndYear(kind: MediaKind, year?: number | null) {
   return year ? `${KIND_LABEL[kind]}, ${year}` : KIND_LABEL[kind];
 }
 
+/** Movies are started or finished. Numbers saved for one earlier stay stored but are not shown. */
+export function countsProgress(kind: MediaKind) {
+  return kind !== "MOVIE";
+}
+
 /** Share of a title that is done, from 0 to 1. Unknown totals leave the color unfilled. */
-export function progressShare(entry: Pick<LibraryEntry, "progressCurrent" | "progressTotal">) {
-  if (!entry.progressTotal || entry.progressCurrent == null) return 0;
+export function progressShare(entry: Pick<LibraryEntry, "kind" | "progressCurrent" | "progressTotal">) {
+  if (!countsProgress(entry.kind) || !entry.progressTotal || entry.progressCurrent == null) return 0;
   return Math.min(1, Math.max(0, entry.progressCurrent / entry.progressTotal));
 }
 
@@ -35,7 +40,8 @@ export function unitOf(entry: LibraryEntry): ProgressUnit | null {
 export function progressWords(entry: LibraryEntry): { before: string; after: string } {
   const { progressCurrent: current, progressTotal: total } = entry;
   const unit = unitOf(entry);
-  const of = total != null ? `of ${total}` : "";
+  // A non-breaking space keeps "of 688" on one line in narrow panels.
+  const of = total != null ? `of\u00a0${total}` : "";
   const words = (one: string, many: string) => `${of} ${(total ?? current) === 1 ? one : many}`.trim();
   if (unit === "PAGES") return { before: "Page", after: of };
   if (unit === "HOURS") return { before: "", after: words("hour played", "hours played") };
