@@ -1,5 +1,6 @@
 package com.mediatracker.config;
 
+import com.mediatracker.search.ExternalSearchService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +18,7 @@ public class WebClientConfig {
     @Bean
     public WebClient tmdbClient(@Value("${mediatracker.tmdb.apiKey}") String bearer,
                                 @Value("${mediatracker.tmdb.baseUrl}") String baseUrl) {
-        return baseBuilder()
+        return baseBuilder(Duration.ofMillis(3_500))
                 .baseUrl(baseUrl)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
                 .exchangeStrategies(ExchangeStrategies.builder()
@@ -28,7 +29,7 @@ public class WebClientConfig {
 
     @Bean
     public WebClient rawgClient() {
-        return baseBuilder()
+        return baseBuilder(ExternalSearchService.RAWG_TIMEOUT)
                 .baseUrl("https://api.rawg.io/api")
                 .exchangeStrategies(ExchangeStrategies.builder()
                         .codecs(c -> c.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
@@ -38,7 +39,7 @@ public class WebClientConfig {
 
     @Bean
     public WebClient openLibraryClient(@Value("${mediatracker.openLibrary.baseUrl}") String baseUrl) {
-        return baseBuilder()
+        return baseBuilder(Duration.ofMillis(3_500))
                 .baseUrl(baseUrl)
                 .exchangeStrategies(ExchangeStrategies.builder()
                         .codecs(c -> c.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
@@ -46,10 +47,10 @@ public class WebClientConfig {
                 .build();
     }
 
-    private WebClient.Builder baseBuilder() {
+    private WebClient.Builder baseBuilder(Duration responseTimeout) {
         HttpClient client = HttpClient.create()
             .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 1_500)
-            .responseTimeout(Duration.ofMillis(3_500));
+            .responseTimeout(responseTimeout);
         return WebClient.builder().clientConnector(new ReactorClientHttpConnector(client));
     }
 }

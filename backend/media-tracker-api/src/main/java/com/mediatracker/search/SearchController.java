@@ -3,6 +3,7 @@ package com.mediatracker.search;
 import com.mediatracker.config.ExternalApiProps;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -13,8 +14,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,18 +28,29 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 @RequestMapping("/api/search")
 public class SearchController {
 
+    // A mixed search answers with what it has by then. Slower providers finish in the background and fill the cache.
+    private static final Duration MIXED_SEARCH_WAIT = Duration.ofSeconds(4);
+
     private final ExternalSearchService svc;
     private final ExternalApiProps props;
     private final Executor providerSearchExecutor;
+    private final Duration mixedSearchWait;
 
+    @Autowired
     public SearchController(
         ExternalSearchService svc,
         ExternalApiProps props,
         @Qualifier("providerSearchExecutor") Executor providerSearchExecutor
     ) {
+        this(svc, props, providerSearchExecutor, MIXED_SEARCH_WAIT);
+    }
+
+    SearchController(ExternalSearchService svc, ExternalApiProps props, Executor providerSearchExecutor,
+                     Duration mixedSearchWait) {
         this.svc = svc;
         this.props = props;
         this.providerSearchExecutor = providerSearchExecutor;
+        this.mixedSearchWait = mixedSearchWait;
     }
 
     // Channels are random per search box, including separate tabs using the shared demo.
@@ -66,25 +81,35 @@ public class SearchController {
 
         // FutureTask.cancel(true) interrupts a blocked WebClient call and skips queued work.
         var tasks = providers.stream().map(provider -> new FutureTask<>(provider::get)).toList();
+        active.values().removeIf(previous -> previous.stream().allMatch(FutureTask::isDone));
         if (channel != null) {
             var previous = active.put(channel, tasks);
             if (previous != null) previous.forEach(task -> task.cancel(true));
         }
+        boolean answered = false;
         try {
             tasks.forEach(providerSearchExecutor::execute);
+            long deadline = System.nanoTime() + mixedSearchWait.toNanos();
+            List<FutureTask<List<SearchItem>>> late = new ArrayList<>();
             List<List<SearchItem>> available = new ArrayList<>();
             for (var task : tasks) {
                 try {
-                    available.add(task.get());
-                } catch (ExecutionException ex) {
-                    if (!(ex.getCause() instanceof ResponseStatusException)) {
-                        throw new IllegalStateException("Search provider failed", ex.getCause());
-                    }
+                    if (tasks.size() > 1) task.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                    collect(task, available);
+                } catch (TimeoutException slow) {
+                    late.add(task);
+                } catch (ExecutionException failed) {
+                    collect(task, available);
                 }
+            }
+            // With nothing to show yet, a slow answer is better than an error.
+            for (var task : late) {
+                if (available.isEmpty()) collect(task, available);
             }
             if (available.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Search temporarily unavailable");
             }
+            answered = true;
             return interleave(available, lim);
         } catch (CancellationException superseded) {
             return List.of();
@@ -94,8 +119,20 @@ public class SearchController {
         } catch (RejectedExecutionException busy) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Search busy, try again");
         } finally {
-            if (channel != null) active.remove(channel, tasks);
-            tasks.forEach(task -> task.cancel(true));
+            // Late providers stay in the active map so a newer query on this channel can still cancel them.
+            if (!answered) tasks.forEach(task -> task.cancel(true));
+            if (channel != null && tasks.stream().allMatch(FutureTask::isDone)) active.remove(channel, tasks);
+        }
+    }
+
+    private static void collect(FutureTask<List<SearchItem>> task, List<List<SearchItem>> available)
+        throws InterruptedException {
+        try {
+            available.add(task.get());
+        } catch (ExecutionException ex) {
+            if (!(ex.getCause() instanceof ResponseStatusException)) {
+                throw new IllegalStateException("Search provider failed", ex.getCause());
+            }
         }
     }
 

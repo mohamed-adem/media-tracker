@@ -11,6 +11,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -118,6 +119,64 @@ class SearchControllerTest {
 
         assertThat(controller.search("Dune", "ALL", 4, null)).extracting(SearchItem::kind)
             .containsExactly("SHOW", "BOOK", "BOOK", "BOOK");
+    }
+
+    @Test
+    void mixedSearchDoesNotWaitForASlowProviderWhichStillFinishes() throws Exception {
+        var svc = mock(ExternalSearchService.class);
+        var release = new CountDownLatch(1);
+        var finished = new CountDownLatch(1);
+        when(svc.searchBooks("Dune", 6)).thenReturn(List.of(item("BOOK", "1")));
+        when(svc.searchGames("Dune", 6, null)).thenAnswer(call -> {
+            release.await();
+            finished.countDown();
+            return List.of(item("GAME", "1"));
+        });
+        try (var workers = Executors.newFixedThreadPool(4)) {
+            var controller = new SearchController(svc, new ExternalApiProps(), workers, Duration.ofMillis(200));
+            assertThat(controller.search("Dune", "ALL", 6, UUID.randomUUID())).containsExactly(item("BOOK", "1"));
+            release.countDown();
+            assertThat(finished.await(2, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void newerQueryCancelsAProviderLeftRunningByAnAnsweredSearch() throws Exception {
+        var svc = mock(ExternalSearchService.class);
+        var cancelled = new CountDownLatch(1);
+        when(svc.searchBooks("Dun", 6)).thenReturn(List.of(item("BOOK", "1")));
+        when(svc.searchGames("Dun", 6, null)).thenAnswer(call -> {
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException expected) {
+                cancelled.countDown();
+            }
+            return List.of();
+        });
+        var channel = UUID.randomUUID();
+        try (var workers = Executors.newFixedThreadPool(4)) {
+            var controller = new SearchController(svc, new ExternalApiProps(), workers, Duration.ofMillis(200));
+            assertThat(controller.search("Dun", "ALL", 6, channel)).hasSize(1);
+            controller.search("Dune", "BOOK", 6, channel);
+            assertThat(cancelled.await(2, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void mixedSearchWaitsForASlowProviderWhenNothingElseAnswered() {
+        var svc = mock(ExternalSearchService.class);
+        var outage = new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        when(svc.searchMovies("Dune", 6)).thenThrow(outage);
+        when(svc.searchShows("Dune", 6)).thenThrow(outage);
+        when(svc.searchBooks("Dune", 6)).thenThrow(outage);
+        when(svc.searchGames("Dune", 6, null)).thenAnswer(call -> {
+            Thread.sleep(300);
+            return List.of(item("GAME", "1"));
+        });
+        try (var workers = Executors.newFixedThreadPool(4)) {
+            var controller = new SearchController(svc, new ExternalApiProps(), workers, Duration.ofMillis(50));
+            assertThat(controller.search("Dune", "ALL", 6, null)).containsExactly(item("GAME", "1"));
+        }
     }
 
     @Test
