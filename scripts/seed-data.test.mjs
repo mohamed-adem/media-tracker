@@ -35,10 +35,14 @@ function demo(t) {
     const collection = itemId ? row.items : rows;
     const target = collection.find(entry => entry.id === (itemId || id));
     if (method === 'PATCH') {
-      // Like the API: null leaves a season unchanged unless it is explicitly cleared.
-      const { clearSeasonNumber, ...fields } = data;
+      // Like the API: null leaves these unchanged unless explicitly cleared or the title is not started.
+      const { clearSeasonNumber, clearProgressTotal, ...fields } = data;
       if (clearSeasonNumber) target.seasonNumber = null;
-      if (fields.seasonNumber === null) delete fields.seasonNumber;
+      if (clearProgressTotal) target.progressTotal = null;
+      if (fields.status === 'PLANNED') target.progressUnit = null;
+      for (const field of ['seasonNumber', 'progressTotal', 'progressUnit']) {
+        if (fields[field] === null) delete fields[field];
+      }
       return Object.assign(target, fields);
     }
     if (method === 'DELETE' && target) {
@@ -64,6 +68,8 @@ test('reset restores profile, reviews, progress and ordered list, then repeats w
   assert.equal(library.filter(row => row.status === 'IN_PROGRESS').length, 3);
   assert.equal(titled('Severance').rating, null);
   assert.equal(titled('Severance').seasonNumber, 2);
+  assert.equal(titled('Dune').progressUnit, 'PAGES');
+  assert.equal(titled('Hollow Knight').progressTotal, null);
   const byId = () => library.toSorted((a, b) => `${a.kind}${a.externalId}`.localeCompare(`${b.kind}${b.externalId}`));
   const snapshot = () => JSON.stringify({ me, library: byId(), lists }, (key, value) => key === 'id' ? undefined : value);
   const baseline = snapshot();
@@ -76,6 +82,7 @@ test('reset restores profile, reviews, progress and ordered list, then repeats w
   Object.assign(titled('Severance'), { status: 'COMPLETED', progressCurrent: 10, completedAt: '2026-01-01', rating: 2, reviewBody: 'Visitor review' });
   Object.assign(titled('Arcane'), { status: 'IN_PROGRESS', startedAt: '2026-01-01', progressCurrent: 3 });
   titled('Breaking Bad').seasonNumber = 3;
+  titled('Hollow Knight').progressTotal = 40;
   titled('1984').posterUrl = 'https://covers.openlibrary.org/b/id/1-L.jpg';
   lists.push({ id: 'extra', name: 'Visitor list', items: [] });
   lists[0].privateList = false;
@@ -104,7 +111,7 @@ test('wrong identity, unsupported API and invalid modes never trigger a full see
 
 test('list-only preserves edits and other data, failed verification prevents pruning', async t => {
   const { library, lists, writes } = demo(t);
-  library.push({ kind: 'BOOK', id: 'other', externalId: 'other', seasonNumber: null });
+  library.push({ kind: 'BOOK', id: 'other', externalId: 'other', seasonNumber: null, progressUnit: null });
   lists.push({ id: 'extra', name: 'Visitor list', items: [] });
   await maintainDemo('--demo-list-only');
   lists[1].items[0].note = 'Custom note';

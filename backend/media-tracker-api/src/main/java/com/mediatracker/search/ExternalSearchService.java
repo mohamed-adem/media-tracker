@@ -98,6 +98,23 @@ public class ExternalSearchService {
     }
 
 
+    @Cacheable(cacheNames = "provider-search", key = "'pages:' + #workId", sync = true)
+    public BookPages bookPages(String workId) {
+        Map<?, ?> body = fetch(openLibrary.get()
+                .uri(uri -> uri.path("/search.json")
+                        .queryParam("q", "key:/works/" + workId)
+                        .queryParam("fields", "key,number_of_pages_median")
+                        .queryParam("limit", 1)
+                        .build()));
+        for (Map<String, Object> book : resultList(body, "docs")) {
+            if (book.get("number_of_pages_median") instanceof Number pages && pages.intValue() > 0) {
+                return new BookPages(pages.intValue());
+            }
+        }
+        return new BookPages(null);
+    }
+
+
     private List<SearchItem> mapTmdbMovieResults(Map<?, ?> body, int limit) {
         List<SearchItem> out = new ArrayList<>();
         List<Map<String, Object>> results = resultList(body, "results");

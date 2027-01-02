@@ -1,4 +1,4 @@
-import type { LibraryEntry, LibraryStatus, MediaKind } from "@/types";
+import type { LibraryEntry, LibraryStatus, MediaKind, ProgressUnit } from "@/types";
 
 export const KINDS: MediaKind[] = ["MOVIE", "SHOW", "GAME", "BOOK"];
 export const KIND_LABEL: Record<MediaKind, string> = { MOVIE: "Movie", SHOW: "Show", GAME: "Game", BOOK: "Book" };
@@ -21,6 +21,31 @@ export function kindAndYear(kind: MediaKind, year?: number | null) {
 export function progressShare(entry: Pick<LibraryEntry, "progressCurrent" | "progressTotal">) {
   if (!entry.progressTotal || entry.progressCurrent == null) return 0;
   return Math.min(1, Math.max(0, entry.progressCurrent / entry.progressTotal));
+}
+
+export const KIND_UNIT: Partial<Record<MediaKind, ProgressUnit>> = { BOOK: "PAGES", GAME: "HOURS" };
+
+/** What an entry's numbers count. Numbers saved without a unit stay plain, since we cannot tell. */
+export function unitOf(entry: LibraryEntry): ProgressUnit | null {
+  const unsaved = entry.progressCurrent == null && entry.progressTotal == null;
+  return entry.progressUnit ?? (unsaved ? KIND_UNIT[entry.kind] ?? null : null);
+}
+
+/** The words around an entry's number: "Page 212 of 688", "18 hours played", "6 of 10 episodes". */
+export function progressWords(entry: LibraryEntry): { before: string; after: string } {
+  const { progressCurrent: current, progressTotal: total } = entry;
+  const unit = unitOf(entry);
+  const of = total != null ? `of ${total}` : "";
+  const words = (one: string, many: string) => `${of} ${(total ?? current) === 1 ? one : many}`.trim();
+  if (unit === "PAGES") return { before: "Page", after: of };
+  if (unit === "HOURS") return { before: "", after: words("hour played", "hours played") };
+  if (entry.seasonNumber != null) return { before: "", after: words("episode", "episodes") };
+  return { before: "", after: of };
+}
+
+/** The same words without the last one, for tight spaces. */
+export function shortWords(after: string) {
+  return after.replace(/ (episodes?|played)$/, "");
 }
 
 export function tracksProgress(status: LibraryStatus) {

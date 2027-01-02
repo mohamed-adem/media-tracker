@@ -659,6 +659,43 @@ class MediaTrackerApiApplicationTests {
             .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void booksCountPagesAndGamesCountHours() throws Exception {
+        Session owner = register("unit-owner");
+        String book = addEntry(owner, """
+            {"kind":"BOOK","title":"Dune","status":"IN_PROGRESS","progressCurrent":5,"progressTotal":10}
+            """);
+        patchEntry(owner, book, "{\"progressCurrent\":6}", 200).andExpect(jsonPath("$.progressUnit").isEmpty());
+        patchEntry(owner, book, "{\"progressUnit\":\"PAGES\",\"progressCurrent\":212,\"progressTotal\":688}", 200)
+            .andExpect(jsonPath("$.progressUnit").value("PAGES"));
+        patchEntry(owner, book, "{\"progressCurrent\":213}", 200).andExpect(jsonPath("$.progressUnit").value("PAGES"));
+        patchEntry(owner, book, "{\"progressUnit\":\"HOURS\"}", 400)
+            .andExpect(jsonPath("$.error").value("Books count pages and games count hours"));
+        patchEntry(owner, book, "{\"status\":\"PLANNED\"}", 200).andExpect(jsonPath("$.progressUnit").isEmpty());
+
+        String game = addEntry(owner, """
+            {"kind":"GAME","title":"Hollow Knight","status":"IN_PROGRESS","progressUnit":"HOURS","progressCurrent":18.5}
+            """);
+        patchEntry(owner, game, "{}", 200)
+            .andExpect(jsonPath("$.progressUnit").value("HOURS"))
+            .andExpect(jsonPath("$.progressTotal").isEmpty());
+
+        mvc.perform(get("/api/media/books/OL893414W/pages")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/media/books/Dune/pages")
+                .header("Authorization", "Bearer " + owner.accessToken()))
+            .andExpect(status().isBadRequest());
+    }
+
+    private String addEntry(Session owner, String content) throws Exception {
+        String created = mvc.perform(post("/api/library")
+                .header("Authorization", "Bearer " + owner.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(content))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        return "/api/library/" + json.readTree(created).get("id").asText();
+    }
+
     private org.springframework.test.web.servlet.ResultActions patchEntry(
         Session owner, String path, String content, int expectedStatus
     ) throws Exception {

@@ -129,7 +129,7 @@ Panels and cards 10px, controls 6px, tags 4px, sheets 14px on their top corners.
 
 ## Components
 - **Buttons:** 44px high. Ink filled for the main action, outlined for the second, quiet text for the rest, white when placed on a type color. Disabled at half opacity.
-- **Now panel** (signature, `NowPanel.tsx`): cover left, type field right, filled by progress, with one-tap controls. Shows name the season, add one episode and offer the next season at the end. Other types take a typed number.
+- **Now panel** (signature, `NowPanel.tsx`): cover left, type field right, filled by progress, with one-tap controls. Shows name the season, add one episode and offer the next season at the end. Books read "Page 212 of 688" and games "18 hours played", both updated with a typed number. Games stay unfilled unless they have a goal.
 - **Library card** (`LibraryCard.tsx`): 60px title field, cover, then rating or status and Edit.
 - **Type tag** (`KindTag.tsx`): type and year in words on the type's ink.
 - **Tabs:** a 3px underline marks the current link or filter.

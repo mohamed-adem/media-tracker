@@ -62,6 +62,25 @@ class LibraryMigrationTests {
                     assertEquals(result.getObject("created_at"), result.getObject("updated_at"));
                 }
             }
+
+            try (var connection = DriverManager.getConnection(migrationUrl, username, password);
+                 var statement = connection.createStatement()) {
+                statement.executeUpdate("""
+                    INSERT INTO media_items (id, kind, external_id, title)
+                    VALUES (gen_random_uuid(), 'BOOK', 'OL1028723W', 'Dune'),
+                           (gen_random_uuid(), 'BOOK', 'OL21637762W', 'Questioning Jewish Caribbean Identity')
+                    """);
+            }
+            migrateTo(migrationUrl, username, password, "16");
+
+            // The mislabeled sample gets its real id. A book that truly has the other id keeps it.
+            try (var connection = DriverManager.getConnection(migrationUrl, username, password);
+                 var statement = connection.createStatement();
+                 var result = statement.executeQuery(
+                     "SELECT string_agg(external_id, ',' ORDER BY title) FROM media_items WHERE external_id LIKE 'OL%'")) {
+                result.next();
+                assertEquals("OL893414W,OL21637762W", result.getString(1));
+            }
         } finally {
             try (var connection = DriverManager.getConnection(adminUrl, username, password);
                  var statement = connection.createStatement()) {

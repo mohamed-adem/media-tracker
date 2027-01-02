@@ -47,3 +47,5 @@ mediatracker:
     baseUrl: ${TMDB_BASE_URL:https://api.themoviedb.org/3}
   rawg:
     apiKey: ${RAWG_API_KEY}
+  openLibrary:
+    baseUrl: ${OPEN_LIBRARY_BASE_URL:https://openlibrary.org}

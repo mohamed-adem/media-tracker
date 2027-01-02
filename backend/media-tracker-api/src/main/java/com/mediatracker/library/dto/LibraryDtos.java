@@ -1,6 +1,7 @@
 package com.mediatracker.library.dto;
 
 import com.mediatracker.library.LibraryStatus;
+import com.mediatracker.library.ProgressUnit;
 import com.mediatracker.media.MediaKind;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.DecimalMax;
@@ -28,6 +29,7 @@ public final class LibraryDtos {
         @DecimalMin("0.0") @Digits(integer = 9, fraction = 1) BigDecimal progressCurrent,
         @DecimalMin(value = "0.0", inclusive = false) @Digits(integer = 9, fraction = 1) BigDecimal progressTotal,
         @Min(1) Integer seasonNumber,
+        ProgressUnit progressUnit,
         LocalDate startedAt,
         LocalDate completedAt,
         Boolean privateEntry,
@@ -41,6 +43,7 @@ public final class LibraryDtos {
         @DecimalMin("0.0") @Digits(integer = 9, fraction = 1) BigDecimal progressCurrent,
         @DecimalMin(value = "0.0", inclusive = false) @Digits(integer = 9, fraction = 1) BigDecimal progressTotal,
         @Min(1) Integer seasonNumber,
+        ProgressUnit progressUnit,
         LocalDate startedAt,
         LocalDate completedAt,
         Boolean privateEntry,
@@ -66,6 +69,7 @@ public final class LibraryDtos {
         BigDecimal progressCurrent,
         BigDecimal progressTotal,
         Integer seasonNumber,
+        ProgressUnit progressUnit,
         LocalDate startedAt,
         LocalDate completedAt,
         boolean privateEntry,

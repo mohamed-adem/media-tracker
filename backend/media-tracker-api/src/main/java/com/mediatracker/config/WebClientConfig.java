@@ -37,9 +37,9 @@ public class WebClientConfig {
     }
 
     @Bean
-    public WebClient openLibraryClient() {
+    public WebClient openLibraryClient(@Value("${mediatracker.openLibrary.baseUrl}") String baseUrl) {
         return baseBuilder()
-                .baseUrl("https://openlibrary.org")
+                .baseUrl(baseUrl)
                 .exchangeStrategies(ExchangeStrategies.builder()
                         .codecs(c -> c.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
                         .build())

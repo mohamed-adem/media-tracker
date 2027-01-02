@@ -71,6 +71,27 @@ class SearchControllerTest {
     }
 
     @Test
+    void bookPagesUseTheTypicalEditionOrNothing() {
+        var bodies = new java.util.ArrayDeque<>(List.of(
+            "{\"docs\":[{\"key\":\"/works/OL893414W\",\"number_of_pages_median\":605}]}",
+            "{\"docs\":[{\"key\":\"/works/OL2W\"}]}", "{\"docs\":[]}"));
+        var queries = new java.util.ArrayList<String>();
+        var client = WebClient.builder().exchangeFunction(request -> {
+            queries.add(request.url().getQuery());
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "application/json").body(bodies.remove()).build());
+        }).build();
+        var controller = new BookPagesController(new ExternalSearchService(client, client, client));
+
+        assertThat(controller.pages("OL893414W").pages()).isEqualTo(605);
+        assertThat(queries.getFirst()).contains("q=key:/works/OL893414W");
+        assertThat(controller.pages("OL2W").pages()).isNull();
+        assertThat(controller.pages("OL3W").pages()).isNull();
+        assertThatThrownBy(() -> controller.pages("OL1W OR title:x")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(queries).hasSize(3);
+    }
+
+    @Test
     void sixHeaderSlotsIncludeEveryMatchingKindInProviderRankOrder() {
         var svc = mock(ExternalSearchService.class);
         var controller = new SearchController(svc, new ExternalApiProps(), Runnable::run);

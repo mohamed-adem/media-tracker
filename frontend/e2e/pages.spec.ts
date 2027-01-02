@@ -159,7 +159,7 @@ test.describe("signed in", () => {
     await page.route("**/api/library", route => route.fulfill({ json: [{ ...entry, status: "IN_PROGRESS", progressCurrent: 5, progressTotal: 10 }] }));
     await page.goto("/dashboard");
     await page.getByRole("button", { name: "Edit Foundation" }).click();
-    await page.getByLabel("Total progress for Foundation").fill("");
+    await page.getByLabel("Pages in your edition").fill("");
     const saved = page.waitForRequest("**/api/library/1");
     await page.getByRole("button", { name: "Save update" }).click();
     expect((await saved).postDataJSON()).toMatchObject({ progressCurrent: 5, clearProgressCurrent: false, clearProgressTotal: true });
@@ -223,7 +223,7 @@ test.describe("signed in", () => {
     const added = page.waitForRequest("**/api/library/1");
     await page.getByRole("button", { name: "Add 1 to Severance" }).click();
     expect((await added).postDataJSON()).toEqual({ progressCurrent: 7 });
-    await expect(page.getByRole("article").first()).toContainText("7of 10");
+    await expect(page.getByRole("article").first()).toContainText("7 of 10");
     const finished = page.waitForRequest("**/api/library/1");
     await page.getByRole("button", { name: "Mark Severance finished" }).click();
     expect((await finished).postDataJSON()).toEqual({ status: "COMPLETED" });
@@ -270,6 +270,46 @@ test.describe("signed in", () => {
     const saved = page.waitForRequest(request => request.method() === "PATCH");
     await dialog.getByRole("button", { name: "Save update" }).click();
     expect((await saved).postDataJSON()).toMatchObject({ seasonNumber: 2, progressCurrent: 6, progressTotal: 10 });
+  });
+
+  test("a book suggests its page count and keeps your edition's", async ({ page }) => {
+    const book = { ...entry, externalId: "/works/OL46125W", status: "IN_PROGRESS", progressCurrent: null, progressTotal: null, progressUnit: null, rating: null, reviewBody: null };
+    let saved = book;
+    await page.route("**/api/library", route => route.fulfill({ json: [saved] }));
+    await page.route("**/api/library/1", route => route.fulfill({ json: saved = { ...saved, ...route.request().postDataJSON() } }));
+    await page.route("**/api/media/books/OL46125W/pages", route => route.fulfill({ json: { pages: 255 } }));
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Edit Foundation" }).click();
+    const dialog = page.getByRole("dialog");
+    const pages = dialog.getByLabel("Pages in your edition");
+    await expect(pages).toHaveValue("255");
+    await pages.fill("296");
+    await dialog.getByLabel("Current page").fill("80");
+    await dialog.getByRole("button", { name: "Save update" }).click();
+    await expect(dialog.getByText("Saved")).toBeVisible();
+    expect(saved).toMatchObject({ progressUnit: "PAGES", progressCurrent: 80, progressTotal: 296 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("Page 80 of 296").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit Foundation" }).click();
+    await expect(dialog.getByText("Most editions have about 255 pages")).toBeVisible();
+    await expect(pages).toHaveValue("296");
+  });
+
+  test("games count hours and older numbers stay plain", async ({ page }) => {
+    const game = { ...entry, kind: "GAME", title: "Hollow Knight", status: "IN_PROGRESS", progressCurrent: 18, progressTotal: null, progressUnit: "HOURS", rating: null, reviewBody: null };
+    const older = { ...entry, id: "3", mediaId: "4", title: "Dune", status: "IN_PROGRESS", progressCurrent: 5, progressTotal: 20, progressUnit: null, rating: null, reviewBody: null };
+    await page.route("**/api/library", route => route.fulfill({ json: [game, older] }));
+    await page.route("**/api/library/1", route => route.fulfill({ json: { ...game, ...route.request().postDataJSON() } }));
+    await page.goto("/dashboard");
+    await expect(page.getByText("hours played")).toBeVisible();
+    await expect(page.getByText(/^Page/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Update progress for Hollow Knight" }).click();
+    await page.getByLabel("New progress for Hollow Knight").fill("20.5");
+    const saved = page.waitForRequest(request => request.method() === "PATCH");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    expect((await saved).postDataJSON()).toEqual({ progressCurrent: 20.5 });
+    await expect(page.getByText("20.5 hours").first()).toBeVisible();
   });
 
   test("typed progress survives a failed save", async ({ page }) => {
