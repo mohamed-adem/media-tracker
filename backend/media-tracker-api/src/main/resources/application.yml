@@ -27,6 +27,8 @@ spring:
         enabled: false
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
 app:
   jwt:
     secret: ${JWT_SECRET:dev-super-secret-change-me-please-32+chars}

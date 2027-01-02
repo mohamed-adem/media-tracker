@@ -11,7 +11,7 @@ public class ProviderExecutorConfig {
     @Bean(name = "providerSearchExecutor")
     Executor providerSearchExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(4);
+        executor.setCorePoolSize(8);
         executor.setMaxPoolSize(8);
         executor.setQueueCapacity(40);
         executor.setThreadNamePrefix("provider-search-");

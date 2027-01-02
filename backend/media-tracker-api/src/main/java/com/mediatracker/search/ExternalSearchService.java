@@ -17,6 +17,9 @@ import java.util.*;
 @Service
 public class ExternalSearchService {
 
+    // RAWG often answers after several seconds. One patient attempt beats two that both give up early.
+    public static final Duration RAWG_TIMEOUT = Duration.ofSeconds(8);
+
     private final WebClient tmdb;
     private final WebClient rawg;
     private final WebClient openLibrary;
@@ -63,7 +66,7 @@ public class ExternalSearchService {
                         .queryParam("key", apiKey)
                         .queryParam("search", q)
                         .queryParam("page_size", clamp(limit, 1, 20))
-                        .build()));
+                        .build()), RAWG_TIMEOUT, false);
 
         return mapRawgGameResults(body, limit);
     }
@@ -219,16 +222,25 @@ public class ExternalSearchService {
     }
 
     private Map<?, ?> fetch(WebClient.RequestHeadersSpec<?> request) {
+        return fetch(request, Duration.ofSeconds(4), true);
+    }
+
+    private Map<?, ?> fetch(WebClient.RequestHeadersSpec<?> request, Duration timeout, boolean retryTimeouts) {
         // Fail through the cache proxy so only successful responses, including empty lists, are cached.
         return request.retrieve()
             .bodyToMono(Map.class)
-            .timeout(Duration.ofSeconds(4))
+            .timeout(timeout)
             .retryWhen(Retry.backoff(1, Duration.ofMillis(150))
                 .maxBackoff(Duration.ofMillis(750))
-                .filter(this::retryable))
+                .filter(error -> retryable(error) && (retryTimeouts || !timedOut(error))))
             .onErrorMap(error -> new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE, "Search provider temporarily unavailable", error))
             .block();
+    }
+
+    private boolean timedOut(Throwable error) {
+        return error instanceof java.util.concurrent.TimeoutException
+            || error.getCause() instanceof io.netty.handler.timeout.ReadTimeoutException;
     }
 
     private boolean retryable(Throwable error) {
