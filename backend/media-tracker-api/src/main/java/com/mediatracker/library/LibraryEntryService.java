@@ -36,6 +36,7 @@ public class LibraryEntryService {
         entry.setProgressCurrent(request.progressCurrent());
         entry.setProgressTotal(request.progressTotal());
         setSeason(entry, request.seasonNumber());
+        setUnit(entry, request.progressUnit());
         entry.setStartedAt(request.startedAt());
         entry.setCompletedAt(request.completedAt());
         entry.setPrivateEntry(Boolean.TRUE.equals(request.privateEntry()));
@@ -55,6 +56,7 @@ public class LibraryEntryService {
         if (request.progressTotal() != null) entry.setProgressTotal(request.progressTotal());
         if (Boolean.TRUE.equals(request.clearSeasonNumber())) entry.setSeasonNumber(null);
         if (request.seasonNumber() != null) setSeason(entry, request.seasonNumber());
+        if (request.progressUnit() != null) setUnit(entry, request.progressUnit());
         if (request.startedAt() != null) entry.setStartedAt(request.startedAt());
         if (request.completedAt() != null) entry.setCompletedAt(request.completedAt());
         if (request.privateEntry() != null) entry.setPrivateEntry(request.privateEntry());
@@ -93,6 +95,7 @@ public class LibraryEntryService {
             entry.getProgressCurrent(),
             entry.getProgressTotal(),
             entry.getSeasonNumber(),
+            entry.getProgressUnit(),
             entry.getStartedAt(),
             entry.getCompletedAt(),
             entry.isPrivateEntry(),
@@ -112,6 +115,7 @@ public class LibraryEntryService {
             entry.setProgressCurrent(null);
             entry.setProgressTotal(null);
             entry.setSeasonNumber(null);
+            entry.setProgressUnit(null);
             return;
         }
         if ((entry.getStatus() == LibraryStatus.IN_PROGRESS
@@ -134,6 +138,13 @@ public class LibraryEntryService {
             throw new IllegalArgumentException("Only shows have seasons");
         }
         entry.setSeasonNumber(seasonNumber);
+    }
+
+    private void setUnit(LibraryEntry entry, ProgressUnit unit) {
+        if (unit != null && !unit.measures(entry.getMedia().getKind())) {
+            throw new IllegalArgumentException("Books count pages and games count hours");
+        }
+        entry.setProgressUnit(unit);
     }
 
     private void validateProgress(BigDecimal current, BigDecimal total) {

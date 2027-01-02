@@ -3,11 +3,12 @@
 import { useState } from "react";
 import NowPanel from "./NowPanel";
 import ProgressControls, { type ProgressChange } from "./ProgressControls";
+import { KIND_UNIT } from "@/lib/media";
 import type { LibraryEntry, MediaKind } from "@/types";
 
-function sample(id: string, kind: MediaKind, title: string, year: number, posterUrl: string, progressCurrent: number, progressTotal: number, seasonNumber: number | null = null): LibraryEntry {
+function sample(id: string, kind: MediaKind, title: string, year: number, posterUrl: string, progressCurrent: number, progressTotal: number | null, seasonNumber: number | null = null): LibraryEntry {
   return {
-    id, mediaId: id, externalId: null, seasonNumber, kind, title, year, posterUrl, progressCurrent, progressTotal,
+    id, mediaId: id, externalId: null, seasonNumber, progressUnit: KIND_UNIT[kind] ?? null, kind, title, year, posterUrl, progressCurrent, progressTotal,
     status: "IN_PROGRESS", startedAt: null, completedAt: null, privateEntry: false, createdAt: "", updatedAt: "",
     rating: null, reviewBody: null, reviewedAt: null,
   };
@@ -16,7 +17,7 @@ function sample(id: string, kind: MediaKind, title: string, year: number, poster
 const SAMPLES = [
   sample("severance", "SHOW", "Severance", 2022, "https://image.tmdb.org/t/p/w500/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg", 6, 10, 2),
   sample("dune", "BOOK", "Dune", 1965, "https://covers.openlibrary.org/b/id/11481354-L.jpg", 212, 688),
-  sample("hollow-knight", "GAME", "Hollow Knight", 2017, "https://media.rawg.io/media/games/4cf/4cfc6b7f1850590a4634b08bfab308ab.jpg", 18, 40),
+  sample("hollow-knight", "GAME", "Hollow Knight", 2017, "https://media.rawg.io/media/games/4cf/4cfc6b7f1850590a4634b08bfab308ab.jpg", 18, null),
 ];
 
 // The same controls as the library, changing only what is on this page.

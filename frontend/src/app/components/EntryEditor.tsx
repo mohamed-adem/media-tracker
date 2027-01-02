@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Cover from "./Cover";
 import KindTag from "./KindTag";
-import SeasonFields from "./SeasonFields";
+import ProgressFields from "./ProgressFields";
 import Sheet from "./Sheet";
 import { StarRating } from "./StarRating";
 import { apiFetch, patchJSON } from "@/lib/api";
-import { STATUSES, STATUS_LABEL, tracksProgress } from "@/lib/media";
+import { KIND_UNIT, STATUSES, STATUS_LABEL, tracksProgress } from "@/lib/media";
 import type { LibraryEntry, LibraryStatus } from "@/types";
 
 type Props = {
@@ -65,6 +65,7 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
           seasonNumber: season === "" ? null : Number(season),
           clearSeasonNumber: season === "",
         }),
+        ...(tracksProgress(status) && KIND_UNIT[entry.kind] && { progressUnit: KIND_UNIT[entry.kind] }),
         privateEntry,
       });
       // The API may keep or adjust progress, so show what was actually saved.
@@ -130,24 +131,15 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
             {STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}
           </select>
         </label>
-        {tracksProgress(status) && (entry.kind === "SHOW" ? (
-          <SeasonFields
+        {tracksProgress(status) && (
+          <ProgressFields
+            kind={entry.kind}
             externalId={entry.externalId}
             value={{ season, current: progressCurrent, total: progressTotal }}
             onChange={(next) => { setSeason(next.season); setProgressCurrent(next.current); setProgressTotal(next.total); }}
+            suggest={entry.progressUnit == null}
           />
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <label className="field">
-              Current
-              <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0" step="0.1" value={progressCurrent} onChange={(event) => setProgressCurrent(event.target.value)} aria-label={`Current progress for ${entry.title}`} />
-            </label>
-            <label className="field">
-              Total, if known
-              <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0.1" step="0.1" value={progressTotal} onChange={(event) => setProgressTotal(event.target.value)} aria-label={`Total progress for ${entry.title}`} />
-            </label>
-          </div>
-        ))}
+        )}
         <label className="check">
           <input type="checkbox" checked={privateEntry} onChange={(event) => setPrivateEntry(event.target.checked)} />
           Private entry

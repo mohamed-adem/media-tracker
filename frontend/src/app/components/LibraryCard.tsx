@@ -2,11 +2,12 @@ import Link from "next/link";
 import Cover from "./Cover";
 import Icon from "./Icon";
 import { Score } from "./StarRating";
-import { progressShare, STATUS_LABEL, tracksProgress } from "@/lib/media";
+import { progressShare, progressWords, shortWords, STATUS_LABEL, tracksProgress } from "@/lib/media";
 import type { LibraryEntry } from "@/types";
 
 export default function LibraryCard({ entry, onEdit }: { entry: LibraryEntry; onEdit: () => void }) {
   const counted = tracksProgress(entry.status) && entry.progressCurrent != null;
+  const words = progressWords(entry);
   return (
     <article className="panel flex flex-col overflow-hidden">
       <div className={`ink-field kind-${entry.kind} flex h-[3.75rem] items-start px-3 py-2`}>
@@ -22,7 +23,7 @@ export default function LibraryCard({ entry, onEdit }: { entry: LibraryEntry; on
         <div className="min-w-0 text-[0.9375rem] leading-tight">
           {entry.status === "COMPLETED" && entry.rating != null
             ? <Score value={entry.rating} />
-            : <p className="font-semibold">{STATUS_LABEL[entry.status]}{counted && <span className="block font-normal text-ink-2 tabular-nums">{entry.seasonNumber != null && <><span aria-hidden="true">S{entry.seasonNumber}, </span><span className="sr-only">Season {entry.seasonNumber}, </span></>}{entry.progressCurrent}{entry.progressTotal != null && ` of ${entry.progressTotal}`}</span>}</p>}
+            : <p className="font-semibold">{STATUS_LABEL[entry.status]}{counted && <span className="block font-normal text-ink-2 tabular-nums">{entry.seasonNumber != null && <><span aria-hidden="true">S{entry.seasonNumber}, </span><span className="sr-only">Season {entry.seasonNumber}, </span></>}{words.before && <><span aria-hidden="true">p. </span><span className="sr-only">{words.before} </span></>}{entry.progressCurrent} {shortWords(words.after)}</span>}</p>}
           {entry.privateEntry && <p className="flex items-center gap-1 text-ink-2"><Icon name="lock" size={14} /><span>Private</span></p>}
         </div>
         <button type="button" className="btn-quiet !px-2.5" onClick={onEdit} aria-label={`Edit ${entry.title}`}>Edit</button>

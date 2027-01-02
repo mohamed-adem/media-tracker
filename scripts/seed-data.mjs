@@ -151,7 +151,7 @@ const MEDIA_CATALOG = [
   // Books
   {
     kind: 'BOOK',
-    externalId: 'OL1028723W',
+    externalId: 'OL893414W',
     title: 'Dune',
     year: 1965,
     posterUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg',
@@ -173,7 +173,7 @@ const MEDIA_CATALOG = [
   },
   {
     kind: 'BOOK',
-    externalId: 'OL21637762W',
+    externalId: 'OL21745884W',
     title: 'Project Hail Mary',
     year: 2021,
     posterUrl: 'https://covers.openlibrary.org/b/id/11200092-L.jpg',
@@ -314,19 +314,23 @@ const unfinished = (status, progressCurrent = null, progressTotal = null, season
 const DEMO_UNFINISHED = {
   'Severance': unfinished('IN_PROGRESS', 6, 10, 2),
   'Dune': unfinished('IN_PROGRESS', 212, 688),
-  'Hollow Knight': unfinished('IN_PROGRESS', 18, 40),
-  'Elden Ring': unfinished('PAUSED', 31, 60),
+  'Hollow Knight': unfinished('IN_PROGRESS', 18),
+  'Elden Ring': unfinished('PAUSED', 31),
   'Arcane': unfinished('PLANNED'),
   'Project Hail Mary': unfinished('PLANNED')
 };
 
+const PROGRESS_UNIT = { BOOK: 'PAGES', GAME: 'HOURS' };
+
 function libraryPayload(userIndex, itemIndex, media) {
   const { kind, externalId, title, year, posterUrl } = media;
   const progress = userIndex === 0 ? DEMO_UNFINISHED[title] : null;
+  // The API drops progress details from titles that have not been started.
+  const progressUnit = progress?.status === 'PLANNED' ? null : PROGRESS_UNIT[kind] ?? null;
   // Saving a review completes a title, so unfinished samples have none.
-  if (progress) return { kind, externalId, title, year, posterUrl, ...progress, rating: null, reviewBody: null };
+  if (progress) return { kind, externalId, title, year, posterUrl, ...progress, progressUnit, rating: null, reviewBody: null };
   const { rating, body } = reviewFor(userIndex, itemIndex, media);
-  return { kind, externalId, title, year, posterUrl, ...SAMPLE_PROGRESS, rating, reviewBody: body };
+  return { kind, externalId, title, year, posterUrl, ...SAMPLE_PROGRESS, progressUnit, rating, reviewBody: body };
 }
 
 function matches(actual, expected) {
@@ -364,13 +368,13 @@ async function seedDemoList(api, reset = false) {
 }
 
 function progressOf(sample) {
-  return Object.fromEntries(Object.keys(SAMPLE_PROGRESS).map(field => [field, sample[field]]));
+  return Object.fromEntries([...Object.keys(SAMPLE_PROGRESS), 'progressUnit'].map(field => [field, sample[field]]));
 }
 
 async function restoreLibrary(api) {
   const rows = await api('/api/library');
-  if (rows.some(row => !Object.hasOwn(row, 'externalId') || !Object.hasOwn(row, 'seasonNumber'))) {
-    throw new Error('Deploy the API with library externalId and seasonNumber support before resetting the demo.');
+  if (rows.some(row => ['externalId', 'seasonNumber', 'progressUnit'].some(field => !Object.hasOwn(row, field)))) {
+    throw new Error('Deploy the API with library externalId, seasonNumber and progressUnit support before resetting the demo.');
   }
   for (const [index, media] of MEDIA_CATALOG.entries()) {
     const row = findMedia(rows, media);
@@ -389,8 +393,12 @@ async function restoreLibrary(api) {
     }
     const progress = progressOf(sample);
     if (!matches(row, progress)) {
-      // The API reads null as "leave unchanged", so clearing a season has to be explicit.
-      await api(path, 'PATCH', { ...progress, clearSeasonNumber: progress.seasonNumber === null });
+      // The API reads null as "leave unchanged", so clearing a value has to be explicit.
+      await api(path, 'PATCH', {
+        ...progress,
+        clearProgressTotal: progress.progressTotal === null,
+        clearSeasonNumber: progress.seasonNumber === null
+      });
     }
   }
 }

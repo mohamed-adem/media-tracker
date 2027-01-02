@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { patchJSON } from "@/lib/api";
+import { progressWords, shortWords, unitOf } from "@/lib/media";
 import { useSeasons } from "@/lib/useSeasons";
-import type { LibraryEntry } from "@/types";
+import type { LibraryEntry, ProgressUnit } from "@/types";
 
-export type ProgressChange = { progressCurrent: number } | { seasonNumber: number; progressCurrent: number; progressTotal: number } | { status: "COMPLETED" };
+export type ProgressChange = { progressCurrent: number; progressUnit?: ProgressUnit } | { seasonNumber: number; progressCurrent: number; progressTotal: number } | { status: "COMPLETED" };
 
 const patchEntry = (entry: LibraryEntry, change: ProgressChange) => patchJSON<LibraryEntry>(`/api/library/${entry.id}`, change);
 
@@ -30,6 +31,8 @@ export default function ProgressControls({ entry, onUpdated, onFinished, save: s
   const input = useRef<HTMLInputElement>(null);
   const updateButton = useRef<HTMLButtonElement>(null);
   const { progressCurrent: current, progressTotal: total, seasonNumber: season } = entry;
+  const unit = unitOf(entry);
+  const { before, after } = progressWords(entry);
   const atEnd = total != null && current != null && current >= total;
   const seasons = useSeasons(entry.externalId, atEnd && season != null);
   const nextSeason = atEnd && season != null ? seasons?.find((item) => item.number > season) : undefined;
@@ -64,12 +67,13 @@ export default function ProgressControls({ entry, onUpdated, onFinished, save: s
       {typing ? (
         <form
           className="flex flex-wrap items-center gap-2"
-          onSubmit={(event) => { event.preventDefault(); void save({ progressCurrent: Number(value) }); }}
+          onSubmit={(event) => { event.preventDefault(); void save({ progressCurrent: Number(value), ...(unit && !entry.progressUnit && { progressUnit: unit }) }); }}
           onKeyDown={(event) => { if (event.key === "Escape") stopTyping(); }}
         >
-          <label className="flex items-center gap-2 text-lg font-semibold">
-            <input ref={input} className="input !w-24 !border-white text-xl font-bold" type="number" inputMode="decimal" min="0" max={total ?? undefined} step="0.1" required value={value} onChange={(event) => setValue(event.target.value)} aria-label={`New progress for ${entry.title}`} />
-            {total != null && <span>of {total}</span>}
+          <label className="flex items-center gap-2 whitespace-nowrap text-lg font-semibold">
+            {before && <span>{before}</span>}
+            <input ref={input} className="input !w-20 !px-2.5 !border-white text-xl font-bold" type="number" inputMode="decimal" min="0" max={total ?? undefined} step={unit === "PAGES" ? "1" : "0.1"} required value={value} onChange={(event) => setValue(event.target.value)} aria-label={`New progress for ${entry.title}`} />
+            {after && <span>{shortWords(after)}</span>}
           </label>
           <div className="flex gap-2">
             <button type="submit" className="btn-on-ink" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
@@ -80,9 +84,13 @@ export default function ProgressControls({ entry, onUpdated, onFinished, save: s
         <>
           <p className="font-bold leading-none" aria-live="polite">
             {season != null && <span className="mb-1.5 block text-lg font-semibold">Season {season}</span>}
-            {current != null ? (
-              <><span className="text-4xl tabular-nums">{current}</span>{total != null && <span className="ml-2 text-lg font-medium">of {total}{season != null && " episodes"}</span>}</>
-            ) : <span className="text-lg font-medium">{total != null ? `0 of ${total}` : "Started"}</span>}
+            {current != null || total != null ? (
+              <>
+                {before && <span className="mr-1 text-lg font-medium">{before}</span>}{" "}
+                <span className="text-4xl tabular-nums">{current ?? 0}</span>{" "}
+                {after && <span className="ml-1 text-lg font-medium">{after}</span>}
+              </>
+            ) : <span className="text-lg font-medium">Started</span>}
           </p>
           <div className="flex flex-wrap gap-2">
             {!atEnd && (entry.kind === "SHOW" ? (

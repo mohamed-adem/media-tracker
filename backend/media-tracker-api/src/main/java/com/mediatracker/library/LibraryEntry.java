@@ -44,6 +44,11 @@ public class LibraryEntry {
     @Column(name = "season_number")
     private Integer seasonNumber;
 
+    /** What a book or game counts. Null when the numbers were saved without a unit. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "progress_unit")
+    private ProgressUnit progressUnit;
+
     @Column(name = "started_at")
     private LocalDate startedAt;
 
@@ -84,6 +89,8 @@ public class LibraryEntry {
     public void setProgressTotal(BigDecimal progressTotal) { this.progressTotal = progressTotal; }
     public Integer getSeasonNumber() { return seasonNumber; }
     public void setSeasonNumber(Integer seasonNumber) { this.seasonNumber = seasonNumber; }
+    public ProgressUnit getProgressUnit() { return progressUnit; }
+    public void setProgressUnit(ProgressUnit progressUnit) { this.progressUnit = progressUnit; }
     public LocalDate getStartedAt() { return startedAt; }
     public void setStartedAt(LocalDate startedAt) { this.startedAt = startedAt; }
     public LocalDate getCompletedAt() { return completedAt; }

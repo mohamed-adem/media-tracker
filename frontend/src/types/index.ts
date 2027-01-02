@@ -1,4 +1,5 @@
 export type MediaKind = "MOVIE" | "SHOW" | "GAME" | "BOOK";
+export type ProgressUnit = "PAGES" | "HOURS";
 export type LibraryStatus = "PLANNED" | "IN_PROGRESS" | "COMPLETED" | "PAUSED" | "DROPPED";
 
 export type Me = {
@@ -35,6 +36,8 @@ export type LibraryEntry = {
   progressTotal: number | null;
   /** Shows only. Progress then counts episodes within this season. */
   seasonNumber: number | null;
+  /** What a book or game counts. Null when the numbers were saved without a unit. */
+  progressUnit: ProgressUnit | null;
   startedAt: string | null;
   completedAt: string | null;
   privateEntry: boolean;

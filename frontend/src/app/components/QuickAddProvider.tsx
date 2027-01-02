@@ -4,12 +4,12 @@ import { createContext, useContext, useState, useCallback, useRef } from "react"
 import Sheet from "./Sheet";
 import Cover from "./Cover";
 import KindTag from "./KindTag";
-import SeasonFields from "./SeasonFields";
+import ProgressFields from "./ProgressFields";
 import MediaSearchBox from "./MediaSearchBox";
 import { StarRating } from "./StarRating";
 import { apiFetch } from "@/lib/api";
 import type { LibraryEntry, LibraryStatus, MediaKind, SearchItem } from "@/types";
-import { KINDS, KIND_PLURAL, STATUSES, STATUS_LABEL, tracksProgress as statusTracksProgress } from "@/lib/media";
+import { KINDS, KIND_PLURAL, KIND_UNIT, STATUSES, STATUS_LABEL, tracksProgress as statusTracksProgress } from "@/lib/media";
 
 type QuickAddContextType = {
   openQuickAdd: (kind?: MediaKind, preselected?: SearchItem) => void;
@@ -93,6 +93,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
           progressCurrent: !tracksProgress || progressCurrent === "" ? null : Number(progressCurrent),
           progressTotal: !tracksProgress || progressTotal === "" ? null : Number(progressTotal),
           seasonNumber: !tracksProgress || selection.kind !== "SHOW" || season === "" ? null : Number(season),
+          progressUnit: (tracksProgress && KIND_UNIT[selection.kind]) || null,
           privateEntry,
           rating: addReview ? Number(rating) : null,
           reviewBody: addReview ? body || null : null,
@@ -148,24 +149,15 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
                   {STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}
                 </select>
               </label>
-              {tracksProgress && (selection.kind === "SHOW" ? (
-                <SeasonFields
+              {tracksProgress && (
+                <ProgressFields
+                  kind={selection.kind}
                   externalId={selection.externalId}
                   value={{ season, current: progressCurrent, total: progressTotal }}
                   onChange={(next) => { setSeason(next.season); setProgressCurrent(next.current); setProgressTotal(next.total); }}
+                  suggest
                 />
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="field">
-                    Current progress
-                    <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0" step="0.1" value={progressCurrent} onChange={(event) => setProgressCurrent(event.target.value)} />
-                  </label>
-                  <label className="field">
-                    Total, if known
-                    <input className="input mt-1.5 font-normal" type="number" inputMode="decimal" min="0.1" step="0.1" value={progressTotal} onChange={(event) => setProgressTotal(event.target.value)} />
-                  </label>
-                </div>
-              ))}
+              )}
               <div>
                 <label className="check">
                   <input type="checkbox" checked={privateEntry} onChange={(event) => setPrivateEntry(event.target.checked)} />
