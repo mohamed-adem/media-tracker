@@ -8,7 +8,7 @@ import ProgressFields from "./ProgressFields";
 import Sheet from "./Sheet";
 import { StarRating } from "./StarRating";
 import { apiFetch, patchJSON } from "@/lib/api";
-import { KIND_UNIT, STATUSES, STATUS_LABEL, tracksProgress } from "@/lib/media";
+import { countsProgress, KIND_UNIT, STATUSES, STATUS_LABEL, tracksProgress } from "@/lib/media";
 import type { LibraryEntry, LibraryStatus } from "@/types";
 
 type Props = {
@@ -56,11 +56,13 @@ export default function EntryEditor({ entry, onClose, onUpdated, onDeleted }: Pr
     try {
       const updated = await patchJSON<LibraryEntry>(`/api/library/${entry.id}`, {
         status,
-        progressCurrent: progressCurrent === "" ? null : Number(progressCurrent),
-        progressTotal: progressTotal === "" ? null : Number(progressTotal),
-        // Blank means remove the saved value. The API reads null as "leave unchanged".
-        clearProgressCurrent: progressCurrent === "",
-        clearProgressTotal: progressTotal === "",
+        ...(countsProgress(entry.kind) && {
+          progressCurrent: progressCurrent === "" ? null : Number(progressCurrent),
+          progressTotal: progressTotal === "" ? null : Number(progressTotal),
+          // Blank means remove the saved value. The API reads null as "leave unchanged".
+          clearProgressCurrent: progressCurrent === "",
+          clearProgressTotal: progressTotal === "",
+        }),
         ...(entry.kind === "SHOW" && {
           seasonNumber: season === "" ? null : Number(season),
           clearSeasonNumber: season === "",

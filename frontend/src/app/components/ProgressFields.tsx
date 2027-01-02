@@ -13,16 +13,16 @@ type Props = {
   suggest?: boolean;
 };
 
-/** Progress inputs in the terms each type is measured in. */
+/** Progress inputs in the terms each type is measured in. Movies have none. */
 export default function ProgressFields({ kind, ...props }: Props & { kind: MediaKind }) {
   const { value, onChange } = props;
   if (kind === "SHOW") return <SeasonFields externalId={props.externalId} value={value} onChange={onChange} />;
   if (kind === "BOOK") return <BookFields {...props} />;
-  const [current, total] = kind === "GAME" ? ["Hours played", "Goal in hours (optional)"] : ["Current progress", "Total, if known"];
+  if (kind === "MOVIE") return null;
   return (
     <div className="grid grid-cols-2 items-end gap-3">
-      <NumberField label={current} value={value.current} onChange={(next) => onChange({ ...value, current: next })} min="0" step="0.1" />
-      <NumberField label={total} value={value.total} onChange={(next) => onChange({ ...value, total: next })} min="0.1" step="0.1" />
+      <NumberField label="Hours played" value={value.current} onChange={(next) => onChange({ ...value, current: next })} min="0" step="0.1" />
+      <NumberField label="Goal in hours (optional)" value={value.total} onChange={(next) => onChange({ ...value, total: next })} min="0.1" step="0.1" />
     </div>
   );
 }

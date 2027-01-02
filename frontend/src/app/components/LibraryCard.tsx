@@ -2,11 +2,11 @@ import Link from "next/link";
 import Cover from "./Cover";
 import Icon from "./Icon";
 import { Score } from "./StarRating";
-import { progressShare, progressWords, shortWords, STATUS_LABEL, tracksProgress } from "@/lib/media";
+import { countsProgress, progressShare, progressWords, shortWords, STATUS_LABEL, tracksProgress } from "@/lib/media";
 import type { LibraryEntry } from "@/types";
 
 export default function LibraryCard({ entry, onEdit }: { entry: LibraryEntry; onEdit: () => void }) {
-  const counted = tracksProgress(entry.status) && entry.progressCurrent != null;
+  const counted = tracksProgress(entry.status) && countsProgress(entry.kind) && entry.progressCurrent != null;
   const words = progressWords(entry);
   return (
     <article className="panel flex flex-col overflow-hidden">

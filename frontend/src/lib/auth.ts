@@ -69,6 +69,8 @@ export function logout() {
 /** Login URL that remembers the current page. The dashboard is the default, so it is left out. */
 export function loginPath(): string {
   const here = window.location.pathname + window.location.search;
+  // Two expired requests can both redirect. The later one must not ask to return to the login page.
+  if (window.location.pathname === "/login") return here;
   return here === "/dashboard" ? "/login" : `/login?next=${encodeURIComponent(here)}`;
 }
 
